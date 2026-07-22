@@ -1,6 +1,7 @@
 package tunnel
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -374,7 +375,32 @@ const (
 	TunnelStateError
 )
 
-// SendTunnelMessage sends a typed tunnel message over a comm connection with optional encryption.
+var (
+	paddingMin int = 0
+	paddingMax int = 0
+)
+
+func SetPadding(min, max int) {
+	paddingMin = min
+	paddingMax = max
+}
+
+func randomPadding() []byte {
+	if paddingMax <= 0 || paddingMax < paddingMin {
+		return nil
+	}
+	size := paddingMin
+	if paddingMax > paddingMin {
+		size += int(time.Now().UnixNano() % int64(paddingMax-paddingMin+1))
+	}
+	if size <= 0 {
+		return nil
+	}
+	b := make([]byte, size)
+	rand.Read(b)
+	return b
+}
+
 func SendTunnelMessage(c *comm.Comm, key []byte, msgType message.Type, payload interface{}) error {
 	payloadBytes, err := json.Marshal(payload)
 	if err != nil {
@@ -392,6 +418,12 @@ func SendTunnelMessage(c *comm.Comm, key []byte, msgType message.Type, payload i
 	}
 
 	encoded = compress.Compress(encoded)
+
+	pad := randomPadding()
+	if pad != nil {
+		encoded = append(encoded, pad...)
+	}
+
 	if key != nil {
 		encoded, err = crypt.Encrypt(encoded, key)
 		if err != nil {
@@ -399,12 +431,15 @@ func SendTunnelMessage(c *comm.Comm, key []byte, msgType message.Type, payload i
 		}
 	}
 
-	log.Debugf("sending tunnel message type=%s len=%d", msgType, len(encoded))
+	if key == nil && pad != nil {
+		padLen := []byte{byte(len(pad))}
+		encoded = append(padLen, encoded...)
+	}
+
+	log.Debugf("sending tunnel message type=%s len=%d pad=%d", msgType, len(encoded), len(pad))
 	return c.Send(encoded)
 }
 
-// ReceiveTunnelMessage receives a tunnel message, optionally decrypting it.
-// Returns the message type and raw payload bytes.
 func ReceiveTunnelMessage(c *comm.Comm, key []byte) (message.Type, []byte, error) {
 	data, err := c.Receive()
 	if err != nil {
@@ -415,6 +450,13 @@ func ReceiveTunnelMessage(c *comm.Comm, key []byte) (message.Type, []byte, error
 		data, err = crypt.Decrypt(data, key)
 		if err != nil {
 			return "", nil, fmt.Errorf("decrypt: %w", err)
+		}
+	}
+
+	if key == nil && len(data) > 0 {
+		padLen := int(data[0])
+		if padLen > 0 && padLen < len(data) {
+			data = data[1 : len(data)-padLen]
 		}
 	}
 
