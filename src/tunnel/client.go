@@ -1403,8 +1403,42 @@ func wrapTLS(conn net.Conn, serverAddr string, cfg TLSConfig) (net.Conn, error) 
 }
 
 // StartAccess runs the client in private tunnel access mode.
-// It connects to the relay data port, establishes a yamux session,
-// and opens ACCESS| streams for each incoming local connection.
+func (c *Client) Migrate(targetAddr, targetPass string) error {
+	oldConn := c.controlConn
+	oldKey := c.controlKey
+	savedAddr := c.config.ServerAddr
+	savedPass := c.config.ServerPass
+
+	c.config.ServerAddr = targetAddr
+	c.config.ServerPass = targetPass
+	c.controlConn = nil
+	c.controlKey = nil
+
+	err := c.connect()
+	if err != nil {
+		c.config.ServerAddr = savedAddr
+		c.config.ServerPass = savedPass
+		c.controlConn = oldConn
+		c.controlKey = oldKey
+		return fmt.Errorf("migrate connect: %w", err)
+	}
+
+	if oldConn != nil {
+		log.Infof("migrated tunnel %s → %s", savedAddr, targetAddr)
+		oldConn.Close()
+	}
+
+	if c.dataSession != nil {
+		c.dataSession.Close()
+		c.dataSession = nil
+	}
+	_, err = c.getOrCreateDataSession()
+	if err != nil {
+		log.Warnf("migrate: new data session: %v", err)
+	}
+	return nil
+}
+
 func (c *Client) StartAccess() error {
 	serverAddr := c.config.ServerAddr
 
