@@ -720,10 +720,19 @@ func (c *Client) connectWS(addr string) error {
 	rawAddr := StripWSSPrefix(addr)
 	path := WSPath
 
-	// Check if the address includes a custom path
 	if parts := strings.SplitN(rawAddr, "/", 2); len(parts) == 2 {
 		rawAddr = parts[0]
 		path = "/" + parts[1]
+	}
+
+	// WSS with TLS skip verify uses the HTTPS proxy port (8080) instead of
+	// the tunnel control port (9090), since TLS is served by the proxy.
+	if c.config.TLS.InsecureSkipVerify {
+		if host, port, err := net.SplitHostPort(rawAddr); err == nil {
+			if port == fmt.Sprint(DefaultTunnelPort) || port == "9090" {
+				rawAddr = net.JoinHostPort(host, "8080")
+			}
+		}
 	}
 
 	// Add default port if not specified
@@ -740,7 +749,7 @@ func (c *Client) connectWS(addr string) error {
 
 	log.Debugf("connecting to tunnel server via WebSocket at %s%s", rawAddr, path)
 
-	wsNetConn, err := WSClientDialer(rawAddr, path, false)
+	wsNetConn, err := WSClientDialer(rawAddr, path, c.config.TLS.InsecureSkipVerify)
 	if err != nil {
 		return fmt.Errorf("ws dial: %w", err)
 	}

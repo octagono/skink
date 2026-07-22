@@ -1347,10 +1347,9 @@ func tunnelCmd(c *cli.Context) error {
 		cfgFile.ApplyToConfig(&config)
 	}
 
-	// TLS wrapping
+	config.TLS.InsecureSkipVerify = c.Bool("tls-skip-verify")
 	if c.Bool("tls") {
 		config.TLS.Enable = true
-		config.TLS.InsecureSkipVerify = c.Bool("tls-skip-verify")
 	}
 
 	// Heartbeat config
