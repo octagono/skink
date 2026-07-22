@@ -740,11 +740,14 @@ func (c *Client) connectWS(addr string) error {
 
 	// Send tunnel registration
 	reg := TunnelRegistration{
-		Subdomain: c.config.Subdomain,
-		LocalAddr: c.config.LocalAddr,
-		Type:      c.config.TunnelType,
-		Password:  c.config.Password,
-		Token:     c.config.Token,
+		Subdomain:      c.config.Subdomain,
+		LocalAddr:      c.config.LocalAddr,
+		Type:           c.config.TunnelType,
+		Password:       c.config.Password,
+		Token:          c.config.Token,
+		MaxConns:       c.config.MaxConns,
+		BandwidthLimit: c.config.BandwidthLimit,
+		IdleTimeout:    c.config.IdleTimeout,
 	}
 
 	if err := SendTunnelMessage(c.controlConn, c.controlKey, message.TypeTunnelRegister, reg); err != nil {
@@ -826,11 +829,14 @@ func (c *Client) connectPipe() error {
 
 	// Register tunnel
 	reg := TunnelRegistration{
-		Subdomain: c.config.Subdomain,
-		LocalAddr: c.config.LocalAddr,
-		Type:      c.config.TunnelType,
-		Password:  c.config.Password,
-		Token:     c.config.Token,
+		Subdomain:      c.config.Subdomain,
+		LocalAddr:      c.config.LocalAddr,
+		Type:           c.config.TunnelType,
+		Password:       c.config.Password,
+		Token:          c.config.Token,
+		MaxConns:       c.config.MaxConns,
+		BandwidthLimit: c.config.BandwidthLimit,
+		IdleTimeout:    c.config.IdleTimeout,
 	}
 
 	if err := SendTunnelMessage(c.controlConn, c.controlKey, message.TypeTunnelRegister, reg); err != nil {
