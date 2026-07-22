@@ -169,6 +169,13 @@ func Run() (err error) {
 				&cli.StringFlag{Name: "route", Value: "", Usage: "comma-separated CIDRs to route through tunnel (split tunnel)", EnvVars: []string{"SKINK_TUNNEL_ROUTE"}},
 				&cli.StringFlag{Name: "bypass", Value: "", Usage: "comma-separated CIDRs to bypass tunnel (direct connect)", EnvVars: []string{"SKINK_TUNNEL_BYPASS"}},
 				&cli.IntFlag{Name: "yamux-window", Value: 0, Usage: "yamux stream window size in bytes (0=default 16MB)", EnvVars: []string{"SKINK_YAMUX_WINDOW"}},
+				&cli.StringFlag{Name: "resume", Value: "", Usage: "path to resume state file (reconnect with saved tunnel ID)", EnvVars: []string{"SKINK_RESUME"}},
+				&cli.IntFlag{Name: "max-connections", Value: 0, Usage: "max concurrent proxy connections per tunnel (0=unlimited)", EnvVars: []string{"SKINK_MAX_CONNECTIONS"}},
+				&cli.Int64Flag{Name: "bandwidth-limit", Value: 0, Usage: "bandwidth limit in bytes/sec per tunnel (0=unlimited)", EnvVars: []string{"SKINK_BANDWIDTH_LIMIT"}},
+				&cli.IntFlag{Name: "idle-timeout", Value: 0, Usage: "proxy connection idle timeout in seconds (0=default 30s)", EnvVars: []string{"SKINK_IDLE_TIMEOUT"}},
+				&cli.BoolFlag{Name: "integrity", Usage: "enable per-message integrity verification (HMAC-SHA256)", EnvVars: []string{"SKINK_INTEGRITY"}},
+				&cli.IntFlag{Name: "padding-min", Value: 0, Usage: "minimum random padding bytes per message (0=disabled)", EnvVars: []string{"SKINK_PADDING_MIN"}},
+				&cli.IntFlag{Name: "padding-max", Value: 0, Usage: "maximum random padding bytes per message (0=disabled)", EnvVars: []string{"SKINK_PADDING_MAX"}},
 			},
 		},
 		{
@@ -1277,14 +1284,18 @@ func tunnelCmd(c *cli.Context) error {
 	}
 
 	config := tunnel.Config{
-		ServerAddr: serverAddr,
-		LocalAddr:  localAddr,
-		Subdomain:  subdomain,
-		Password:   password,
-		Token:      token,
-		ServerPass: serverPass,
-		TunnelType: tt,
-		Private:    isPrivate,
+		ServerAddr:     serverAddr,
+		LocalAddr:      localAddr,
+		Subdomain:      subdomain,
+		Password:       password,
+		Token:          token,
+		ServerPass:     serverPass,
+		TunnelType:     tt,
+		Private:        isPrivate,
+		ResumeFile:     c.String("resume"),
+		MaxConns:       c.Int("max-connections"),
+		BandwidthLimit: c.Int64("bandwidth-limit"),
+		IdleTimeout:    c.Int("idle-timeout"),
 	}
 
 	// Load config file if specified
@@ -1331,6 +1342,10 @@ func tunnelCmd(c *cli.Context) error {
 
 	if ws := c.Int("yamux-window"); ws > 0 {
 		config.YamuxWindowSize = ws
+	}
+
+	if pmax := c.Int("padding-max"); pmax > 0 {
+		tunnel.SetPadding(c.Int("padding-min"), pmax)
 	}
 
 	// For SOCKS5 tunnels, local addr is the SOCKS5 listen address
