@@ -53,7 +53,7 @@ type wsConn struct {
 	noiseDecrypt func([]byte) ([]byte, error)
 }
 
-func newWSConn(conn *websocket.Conn) *wsConn {
+func NewWSConn(conn *websocket.Conn) *wsConn {
 	remoteAddr := &wsAddr{addr: "ws://remote"}
 	localAddr := &wsAddr{addr: "ws://local"}
 	if rawConn := conn.UnderlyingConn(); rawConn != nil {
@@ -270,7 +270,7 @@ func utlsWSSDialer(addr, path string, tlsSkipVerify bool, noisePrivKey string) (
 		return nil, fmt.Errorf("ws dial %s: %w", url, err)
 	}
 
-	return newWSConn(wssConn), nil
+	return NewWSConn(wssConn), nil
 }
 
 func wsGenerateKey() string {
@@ -308,7 +308,7 @@ func WSServerHandler(upgrader *websocket.Upgrader, handler func(net.Conn)) http.
 			log.Debugf("ws upgrade: %v", err)
 			return
 		}
-		ws := newWSConn(conn)
+		ws := NewWSConn(conn)
 		handler(ws)
 	}
 }
@@ -332,6 +332,13 @@ func StartWSServer(addr string, handler func(net.Conn)) (*http.Server, error) {
 	}()
 
 	return srv, nil
+}
+
+func AddWSSToHTTPServer(srv *http.Server, handler func(net.Conn)) {
+	mux, ok := srv.Handler.(*http.ServeMux)
+	if ok {
+		mux.HandleFunc(WSPath, WSServerHandler(nil, handler))
+	}
 }
 
 func HasWSSPrefix(addr string) bool {
