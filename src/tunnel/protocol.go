@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"regexp"
 	"strings"
 	"time"
 
@@ -132,8 +133,10 @@ type ExecResponse struct {
 }
 
 type domainPattern struct {
-	pattern  string // e.g. "*.example.com" or "exact.example.com"
+	pattern  string
 	wildcard bool
+	regex    bool
+	re       *regexp.Regexp
 }
 
 type RouteRule struct {
@@ -145,13 +148,22 @@ type RouteRule struct {
 }
 
 func newDomainPattern(s string) domainPattern {
+	if strings.HasPrefix(s, "re:") {
+		re, err := regexp.Compile(s[3:])
+		if err == nil {
+			return domainPattern{pattern: s[3:], regex: true, re: re}
+		}
+	}
 	if strings.HasPrefix(s, "*.") {
-		return domainPattern{pattern: s[1:], wildcard: true} // store as ".example.com"
+		return domainPattern{pattern: s[1:], wildcard: true}
 	}
 	return domainPattern{pattern: s, wildcard: false}
 }
 
 func matchDomain(host string, dp domainPattern) bool {
+	if dp.regex {
+		return dp.re.MatchString(host)
+	}
 	if dp.wildcard {
 		return strings.HasSuffix(host, dp.pattern)
 	}
