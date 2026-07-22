@@ -892,9 +892,7 @@ func (c *Client) connectPipe() error {
 	return nil
 }
 
-// controlLoop handles messages on the control connection.
 func (c *Client) controlLoop() error {
-	// Use configurable heartbeat interval with jitter
 	hbCfg := c.config.Heartbeat
 	if hbCfg.Interval <= 0 {
 		hbCfg = DefaultHeartbeatConfig()
