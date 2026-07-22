@@ -495,10 +495,11 @@ func (c *Client) ensureDataSession() error {
 		}
 	}
 
-	// Derive data port (host:port+1) from server address
-	host, portStr, err := net.SplitHostPort(c.config.ServerAddr)
+	// Strip WSS prefix before parsing host:port
+	serverAddr := StripWSSPrefix(c.config.ServerAddr)
+	host, portStr, err := net.SplitHostPort(serverAddr)
 	if err != nil {
-		host = ""
+		host = serverAddr
 		portStr = fmt.Sprint(DefaultTunnelPort)
 	}
 	var port int
@@ -1275,8 +1276,8 @@ func (c *Client) getOrCreateDataSession() (StreamSession, error) {
 		return c.dataSession, nil
 	}
 
-	// Determine the data port address
-	serverAddr := c.config.ServerAddr
+	// Determine the data port address (strip WSS prefix if present)
+	serverAddr := StripWSSPrefix(c.config.ServerAddr)
 	host, portStr, err := net.SplitHostPort(serverAddr)
 	if err != nil {
 		host = serverAddr
