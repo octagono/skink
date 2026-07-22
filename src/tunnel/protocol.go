@@ -24,14 +24,16 @@ const (
 	TunnelTypeSOCKS5 TunnelType = "socks5" // SOCKS5 proxy (forward proxy through relay)
 )
 
-// TunnelRegistration is sent by the client to register a new tunnel.
 type TunnelRegistration struct {
-	Subdomain string     `json:"subdomain"`
-	LocalAddr string     `json:"local_addr"`
-	Type      TunnelType `json:"type"`
-	Password  string     `json:"password,omitempty"`
-	Token     string     `json:"token,omitempty"`   // bearer token for auth (alternative to password)
-	Private   bool       `json:"private,omitempty"` // private mode: no public port, access by token only
+	Subdomain      string     `json:"subdomain"`
+	LocalAddr      string     `json:"local_addr"`
+	Type           TunnelType `json:"type"`
+	Password       string     `json:"password,omitempty"`
+	Token          string     `json:"token,omitempty"`
+	Private        bool       `json:"private,omitempty"`
+	MaxConns       int        `json:"max_conns,omitempty"`
+	BandwidthLimit int64      `json:"bandwidth_limit,omitempty"` // bytes/sec, 0=unlimited
+	IdleTimeout    int        `json:"idle_timeout,omitempty"`    // seconds, 0=default
 }
 
 // TunnelInfo is returned by the server on successful registration.
@@ -122,50 +124,76 @@ type ExecResponse struct {
 	Error    string `json:"error,omitempty"`
 }
 
-// RouteRule checks if a destination address matches a set of CIDR routes.
-type RouteRule struct {
-	routes    []*net.IPNet
-	bypass    []*net.IPNet
-	hasRoutes bool
+type domainPattern struct {
+	pattern  string // e.g. "*.example.com" or "exact.example.com"
+	wildcard bool
 }
 
-// NewRouteRule creates a RouteRule from CIDR strings.
-// routeCIDRs: traffic to these goes through tunnel
-// bypassCIDRs: traffic to these goes directly (never tunnel)
-func NewRouteRule(routeCIDRs, bypassCIDRs []string) (*RouteRule, error) {
+type RouteRule struct {
+	routes        []*net.IPNet
+	bypass        []*net.IPNet
+	domains       []domainPattern
+	bypassDomains []domainPattern
+	hasRoutes     bool
+}
+
+func newDomainPattern(s string) domainPattern {
+	if strings.HasPrefix(s, "*.") {
+		return domainPattern{pattern: s[1:], wildcard: true} // store as ".example.com"
+	}
+	return domainPattern{pattern: s, wildcard: false}
+}
+
+func matchDomain(host string, dp domainPattern) bool {
+	if dp.wildcard {
+		return strings.HasSuffix(host, dp.pattern)
+	}
+	return host == dp.pattern
+}
+
+func NewRouteRule(routeCandidates, bypassCandidates []string) (*RouteRule, error) {
 	r := &RouteRule{}
 
-	for _, cidr := range routeCIDRs {
-		cidr = strings.TrimSpace(cidr)
-		if cidr == "" {
+	for _, s := range routeCandidates {
+		s = strings.TrimSpace(s)
+		if s == "" {
 			continue
 		}
-		if !strings.Contains(cidr, "/") {
-			cidr += "/32"
-		}
-		_, net, err := net.ParseCIDR(cidr)
-		if err != nil {
-			return nil, fmt.Errorf("parse route %q: %w", cidr, err)
-		}
-		r.routes = append(r.routes, net)
-	}
-
-	for _, cidr := range bypassCIDRs {
-		cidr = strings.TrimSpace(cidr)
-		if cidr == "" {
+		if strings.HasPrefix(s, "*.") || (strings.Contains(s, ".") && !strings.Contains(s, "/")) {
+			r.domains = append(r.domains, newDomainPattern(s))
+			r.hasRoutes = true
 			continue
 		}
-		if !strings.Contains(cidr, "/") {
-			cidr += "/32"
+		if !strings.Contains(s, "/") {
+			s += "/32"
 		}
-		_, net, err := net.ParseCIDR(cidr)
+		_, parsed, err := net.ParseCIDR(s)
 		if err != nil {
-			return nil, fmt.Errorf("parse bypass %q: %w", cidr, err)
+			return nil, fmt.Errorf("parse route %q: %w", s, err)
 		}
-		r.bypass = append(r.bypass, net)
+		r.routes = append(r.routes, parsed)
+		r.hasRoutes = true
 	}
 
-	r.hasRoutes = len(r.routes) > 0
+	for _, s := range bypassCandidates {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			continue
+		}
+		if strings.HasPrefix(s, "*.") || (strings.Contains(s, ".") && !strings.Contains(s, "/")) {
+			r.bypassDomains = append(r.bypassDomains, newDomainPattern(s))
+			continue
+		}
+		if !strings.Contains(s, "/") {
+			s += "/32"
+		}
+		_, parsed, err := net.ParseCIDR(s)
+		if err != nil {
+			return nil, fmt.Errorf("parse bypass %q: %w", s, err)
+		}
+		r.bypass = append(r.bypass, parsed)
+	}
+
 	return r, nil
 }
 
@@ -183,18 +211,25 @@ func (r *RouteRule) Route(hostPort string) bool {
 
 	ip := net.ParseIP(host)
 	if ip == nil {
-		// Try DNS resolution for domain names
-		return r.hasRoutes // route domain names if routes are configured
+		for _, bd := range r.bypassDomains {
+			if matchDomain(host, bd) {
+				return false
+			}
+		}
+		for _, d := range r.domains {
+			if matchDomain(host, d) {
+				return true
+			}
+		}
+		return r.hasRoutes
 	}
 
-	// Check bypass first
 	for _, b := range r.bypass {
 		if b.Contains(ip) {
 			return false
 		}
 	}
 
-	// Check routes
 	for _, route := range r.routes {
 		if route.Contains(ip) {
 			return true
