@@ -672,6 +672,7 @@ func (c *Client) tryConnect(serverAddr string) error {
 		IdleTimeout:    c.config.IdleTimeout,
 		ACLAllow:       c.config.ACLAllow,
 		ACLDeny:        c.config.ACLDeny,
+		Private:        c.config.Private,
 	}
 	if err := SendTunnelMessage(c.controlConn, c.controlKey, message.TypeTunnelRegister, reg); err != nil {
 		c.controlConn.Close()
@@ -779,6 +780,7 @@ func (c *Client) connectWS(addr string) error {
 		IdleTimeout:    c.config.IdleTimeout,
 		ACLAllow:       c.config.ACLAllow,
 		ACLDeny:        c.config.ACLDeny,
+		Private:        c.config.Private,
 	}
 
 	if err := SendTunnelMessage(c.controlConn, c.controlKey, message.TypeTunnelRegister, reg); err != nil {
@@ -871,6 +873,7 @@ func (c *Client) connectPipe() error {
 		IdleTimeout:    c.config.IdleTimeout,
 		ACLAllow:       c.config.ACLAllow,
 		ACLDeny:        c.config.ACLDeny,
+		Private:        c.config.Private,
 	}
 
 	if err := SendTunnelMessage(c.controlConn, c.controlKey, message.TypeTunnelRegister, reg); err != nil {
