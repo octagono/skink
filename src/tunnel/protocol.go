@@ -88,6 +88,10 @@ type TunnelResumeMessage struct {
 	Token    string `json:"token"`
 }
 
+type RekeyMessage struct {
+	PublicKey []byte `json:"pk"`
+}
+
 type TunnelSyncMessage struct {
 	Action    string           `json:"action"` // "register" or "unregister"
 	Tunnel    *PersistedTunnel `json:"tunnel,omitempty"`
@@ -342,8 +346,11 @@ type Config struct {
 	ResumeFile  string
 
 	MaxConns       int
-	BandwidthLimit int64 // bytes/sec, 0=unlimited
-	IdleTimeout    int   // seconds, 0=default (30s)
+	BandwidthLimit int64
+	IdleTimeout    int
+	RekeyInterval  int
+	ACLAllow       []string // IP/CIDR/domain allow list
+	ACLDeny        []string // IP/CIDR/domain deny list
 }
 
 // ConfigFile is a YAML-serializable configuration for the tunnel client.

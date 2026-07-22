@@ -1146,6 +1146,26 @@ func (s *Server) controlLoop(c *comm.Comm, key []byte, entry *TunnelEntry) {
 				// The connection itself arrives via the data port handler,
 				// so this is just a confirmation — no action needed.
 
+			case message.TypeRekey:
+				var rm RekeyMessage
+				if err := DecodePayload(result.payload, &rm); err != nil {
+					log.Debugf("decode rekey failed: %v", err)
+					continue
+				}
+				newKey, serverPub, err := doRekeyServerSide(key, rm.PublicKey)
+				if err != nil {
+					log.Debugf("rekey failed: %v", err)
+					continue
+				}
+				ack := RekeyMessage{PublicKey: serverPub}
+				if err := SendTunnelMessage(c, key, message.TypeRekeyAck, ack); err != nil {
+					log.Debugf("send rekey ack failed: %v", err)
+					continue
+				}
+				key = newKey
+				entry.ControlKey = newKey
+				log.Debugf("tunnel rekeyed")
+
 			case message.TypeTunnelClose:
 				var tc TunnelCloseMessage
 				if err := DecodePayload(result.payload, &tc); err == nil {
