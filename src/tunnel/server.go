@@ -906,9 +906,13 @@ func (s *Server) handleTunnelRegister(c *comm.Comm, key []byte, payload []byte, 
 		ControlKey:  key,
 		CreatedAt:   time.Now(),
 		LastSeen:    time.Now(),
+		MaxConns:    reg.MaxConns,
 	}
 
-	// Allocate resources based on tunnel type
+	if reg.BandwidthLimit > 0 || reg.IdleTimeout > 0 {
+		entry.BandwidthLimit = reg.BandwidthLimit
+		entry.IdleTimeout = reg.IdleTimeout
+	}
 	switch reg.Type {
 	case TunnelTypeHTTP:
 		if reg.Private {
