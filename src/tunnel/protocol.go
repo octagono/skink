@@ -33,8 +33,10 @@ type TunnelRegistration struct {
 	Token          string     `json:"token,omitempty"`
 	Private        bool       `json:"private,omitempty"`
 	MaxConns       int        `json:"max_conns,omitempty"`
-	BandwidthLimit int64      `json:"bandwidth_limit,omitempty"` // bytes/sec, 0=unlimited
-	IdleTimeout    int        `json:"idle_timeout,omitempty"`    // seconds, 0=default
+	BandwidthLimit int64      `json:"bandwidth_limit,omitempty"`
+	IdleTimeout    int        `json:"idle_timeout,omitempty"`
+	ACLAllow       []string   `json:"acl_allow,omitempty"`
+	ACLDeny        []string   `json:"acl_deny,omitempty"`
 }
 
 // TunnelInfo is returned by the server on successful registration.

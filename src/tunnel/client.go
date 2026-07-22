@@ -653,6 +653,8 @@ func (c *Client) tryConnect(serverAddr string) error {
 		MaxConns:       c.config.MaxConns,
 		BandwidthLimit: c.config.BandwidthLimit,
 		IdleTimeout:    c.config.IdleTimeout,
+		ACLAllow:       c.config.ACLAllow,
+		ACLDeny:        c.config.ACLDeny,
 	}
 	if err := SendTunnelMessage(c.controlConn, c.controlKey, message.TypeTunnelRegister, reg); err != nil {
 		c.controlConn.Close()
@@ -748,6 +750,8 @@ func (c *Client) connectWS(addr string) error {
 		MaxConns:       c.config.MaxConns,
 		BandwidthLimit: c.config.BandwidthLimit,
 		IdleTimeout:    c.config.IdleTimeout,
+		ACLAllow:       c.config.ACLAllow,
+		ACLDeny:        c.config.ACLDeny,
 	}
 
 	if err := SendTunnelMessage(c.controlConn, c.controlKey, message.TypeTunnelRegister, reg); err != nil {
@@ -837,6 +841,8 @@ func (c *Client) connectPipe() error {
 		MaxConns:       c.config.MaxConns,
 		BandwidthLimit: c.config.BandwidthLimit,
 		IdleTimeout:    c.config.IdleTimeout,
+		ACLAllow:       c.config.ACLAllow,
+		ACLDeny:        c.config.ACLDeny,
 	}
 
 	if err := SendTunnelMessage(c.controlConn, c.controlKey, message.TypeTunnelRegister, reg); err != nil {
