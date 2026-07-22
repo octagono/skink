@@ -314,7 +314,20 @@ func (c *Client) handleSOCKS5Conn(conn net.Conn) {
 
 	log.Debugf("SOCKS5 CONNECT %s", targetAddr)
 
-	// Check split tunnel routing
+	// Resolve DNS locally if configured
+	if c.config.DNSMode == "local" || c.config.DNSMode == "both" {
+		if host, port, err := net.SplitHostPort(targetAddr); err == nil {
+			if ip := net.ParseIP(host); ip == nil {
+				ips, err := net.LookupIP(host)
+				if err == nil && len(ips) > 0 {
+					targetAddr = net.JoinHostPort(ips[0].String(), port)
+				} else if c.config.DNSMode == "local" {
+					log.Debugf("SOCKS5 DNS local failed: %v", err)
+				}
+			}
+		}
+	}
+
 	if c.routeRule != nil && !c.routeRule.Route(targetAddr) {
 		log.Debugf("SOCKS5 bypassing tunnel for %s (direct connect)", targetAddr)
 		c.handleSOCKS5Direct(conn, targetAddr)
