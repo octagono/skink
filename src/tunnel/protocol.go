@@ -80,6 +80,18 @@ type TunnelErrorMessage struct {
 	Code    int    `json:"code"`
 }
 
+type TunnelResumeMessage struct {
+	TunnelID string `json:"tunnel_id"`
+	Token    string `json:"token"`
+}
+
+type TunnelSyncMessage struct {
+	Action    string           `json:"action"` // "register" or "unregister"
+	Tunnel    *PersistedTunnel `json:"tunnel,omitempty"`
+	TunnelID  string           `json:"tunnel_id,omitempty"`
+	RelayAddr string           `json:"relay_addr,omitempty"`
+}
+
 // AccessRequest is sent by an access client to request a private tunnel connection.
 type AccessRequest struct {
 	Token      string `json:"token"`
@@ -288,12 +300,14 @@ type Config struct {
 	// Increase to 64MB for high-throughput tunnels.
 	YamuxWindowSize int
 
-	// Private tunnel access mode (no public port — access by token)
 	Private     bool
 	AccessToken string
+	ConfigFile  string
+	ResumeFile  string
 
-	// ConfigFile path (loaded externally)
-	ConfigFile string
+	MaxConns       int
+	BandwidthLimit int64 // bytes/sec, 0=unlimited
+	IdleTimeout    int   // seconds, 0=default (30s)
 }
 
 // ConfigFile is a YAML-serializable configuration for the tunnel client.
