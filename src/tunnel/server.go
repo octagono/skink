@@ -1472,7 +1472,7 @@ func generateAccessToken() string {
 func generateSubdomain() string {
 	b := make([]byte, 4)
 	rand.Read(b)
-	return "Skink-" + hex.EncodeToString(b)
+	return "skink-" + hex.EncodeToString(b)
 }
 
 func generateProxyID() string {
