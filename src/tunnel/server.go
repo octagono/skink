@@ -701,9 +701,18 @@ func (s *Server) handleDataStream(conn net.Conn) {
 // handleForwardStream handles a forward proxy stream (SOCKS5).
 // The server connects to the target address and pipes the stream to it.
 func (s *Server) handleForwardStream(conn net.Conn, targetAddr string) {
-	log.Debugf("forward proxy: connecting to %s", targetAddr)
+	// SSRF protection: resolve once and block private/loopback addresses.
+	// Dial the resolved IP directly to prevent DNS rebinding TOCTOU.
+	resolvedAddr, blocked := resolveAndCheckTarget(targetAddr)
+	if blocked {
+		log.Debugf("forward proxy: blocked private address %s", targetAddr)
+		conn.Close()
+		return
+	}
 
-	targetConn, err := net.DialTimeout("tcp", targetAddr, 10*time.Second)
+	log.Debugf("forward proxy: connecting to %s", resolvedAddr)
+
+	targetConn, err := net.DialTimeout("tcp", resolvedAddr, 10*time.Second)
 	if err != nil {
 		log.Debugf("forward proxy dial %s: %v", targetAddr, err)
 		conn.Close()
@@ -1479,6 +1488,41 @@ func (s *Server) allocateTCPPort() int {
 	port := s.tcpPortNext
 	s.tcpPortNext++
 	return port
+}
+
+// resolveAndCheckTarget resolves the target address and checks if it's private/loopback.
+// Returns the resolved address (IP:port) to dial directly, eliminating DNS rebinding TOCTOU.
+// If blocked, returns ("", true). If unresolvable, returns the original address, false.
+func resolveAndCheckTarget(addr string) (string, bool) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		host = addr
+		port = ""
+	}
+	// If it's already an IP, check directly
+	if ip := net.ParseIP(host); ip != nil {
+		if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() {
+			return addr, true
+		}
+		return addr, false
+	}
+	// Resolve hostname to IP (single resolution — dial uses this IP)
+	ips, err := net.LookupHost(host)
+	if err != nil || len(ips) == 0 {
+		return addr, false // can't resolve, allow (will fail at dial)
+	}
+	ip := net.ParseIP(ips[0])
+	if ip == nil {
+		return addr, false
+	}
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() {
+		return addr, true
+	}
+	// Dial the resolved IP directly to prevent DNS rebinding
+	if port != "" {
+		return net.JoinHostPort(ip.String(), port), false
+	}
+	return ip.String(), false
 }
 
 func generateTunnelID() string {
