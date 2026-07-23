@@ -141,6 +141,7 @@ func Run() (err error) {
 				&cli.StringFlag{Name: "state-key", Value: "", Usage: "master key for state encryption (default: derived from relay password)", EnvVars: []string{"SKINK_STATE_KEY"}},
 				&cli.IntFlag{Name: "sync-port", Value: 0, Usage: "port for HA state sync between relays (0=disabled)", EnvVars: []string{"SKINK_SYNC_PORT"}},
 				&cli.StringFlag{Name: "sync-peers", Value: "", Usage: "comma-separated relay sync peers (host:port)", EnvVars: []string{"SKINK_SYNC_PEERS"}},
+				&cli.BoolFlag{Name: "allow-exec", Usage: "allow remote command execution via tunnel exec (security-sensitive)", EnvVars: []string{"SKINK_ALLOW_EXEC"}},
 			},
 		},
 		{
@@ -1056,6 +1057,12 @@ func relay(c *cli.Context) (err error) {
 		if pipeName := c.String("pipe-name"); pipeName != "" {
 			srv.SetPipeName(pipeName)
 			log.Infof("named pipe transport enabled: %s", pipeName)
+		}
+
+		// Gate remote command execution (off by default; security-sensitive)
+		srv.SetAllowExec(c.Bool("allow-exec"))
+		if c.Bool("allow-exec") {
+			log.Warnf("remote command execution ENABLED on relay -- EXEC| streams will run commands on this host")
 		}
 
 		// Wire TCP proxy lifecycle: start listener when TCP tunnel registers,

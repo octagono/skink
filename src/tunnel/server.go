@@ -95,6 +95,9 @@ type Server struct {
 	syncPeers    []string
 	syncPort     int
 	syncListener net.Listener
+
+	// allowExec gates remote command execution via EXEC| streams. Off by default.
+	allowExec bool
 }
 
 // NewServer creates a new tunnel server.
@@ -828,6 +831,12 @@ func PipeConn(c1, c2 net.Conn) {
 func (s *Server) handleExecStream(conn net.Conn, header string) {
 	defer conn.Close()
 
+	// RCE gate: remote command execution is disabled unless explicitly opted in.
+	if !s.allowExec {
+		conn.Write([]byte(`{"error":"exec disabled on this relay","exit_code":-1}`))
+		return
+	}
+
 	cmdStr := strings.TrimPrefix(header, "EXEC|")
 
 	// For now, exec runs on the relay directly (useful for jump box scenarios).
@@ -841,7 +850,9 @@ func (s *Server) handleExecStream(conn net.Conn, header string) {
 		return
 	}
 
-	cmd := exec.Command(parts[0], parts[1:]...)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, parts[0], parts[1:]...)
 	output, err := cmd.CombinedOutput()
 	exitCode := 0
 	errMsg := ""
@@ -1385,6 +1396,12 @@ func (s *Server) RequestExec(tunnelID, command string) (*ExecResponse, error) {
 // Call before Start(). Default is 16MB.
 func (s *Server) SetYamuxWindowSize(size int) {
 	s.yamuxWindowSize = size
+}
+
+// SetAllowExec enables or disables remote command execution on the relay.
+// Remote exec via EXEC| streams is disabled by default for safety.
+func (s *Server) SetAllowExec(allow bool) {
+	s.allowExec = allow
 }
 
 // pakeHandshake performs PAKE authentication for the tunnel control connection.
