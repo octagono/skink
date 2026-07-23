@@ -24,13 +24,13 @@ This package owns all tunnel protocol logic:
 - `transport_ws.go` — `wsConn` net.Conn adapter for gorilla/websocket, utls-based WSS dialer (Chrome JA3), Noise-wrapped WebSocket encryption.
 - `transport_pipe.go` / `transport_pipe_windows.go` — Cross-platform named pipe transport (Windows SMB).
 - `relayhop.go` — `RelayHop` for multi-hop relay chaining (`--upstream`).
-- `noise.go` — Noise Protocol `NK` handshake (flynn/noise), `NoiseConn`, key generation.
+- `keygen.go` — Noise keypair generation.
 - `health.go` — `HealthChecker` with TCP/HTTP probes per tunnel entry.
 - `metrics.go` — Prometheus `/metrics` handler, tunnel/proxy/byte counters.
-- `reloader.go` — `ConfigReloader` for JSON tunnel defs, `YAMLConfigWatcher` for hot-reload of YAML client config.
+- `reloader.go` — `YAMLConfigWatcher` for hot-reload of YAML tunnel client config (fsnotify).
 - `secret.go` — `SecretSource` interface with `FileSource`/`ExecSource`/`StaticSource` implementations.
 - `store.go` — `TunnelStore` for JSON-backed tunnel state persistence with atomic writes. Used by `--persist` flag on relay. `PersistedTunnel` struct preserves tunnel identity across restarts.
-- `integrity.go` — `integrityConn` net.Conn wrapper that adds HMAC-SHA256 tags to every read/write. Used by `--integrity` flag on tunnel subcommand.
+
 - `protocol.go` also contains: `TunnelResumeMessage` (session resumption), `TunnelSyncMessage` (HA peer sync), `SetPadding`/`randomPadding` (traffic obfuscation), extended `RouteRule` with domain pattern matching (`*.example.com`).
 
 ## Local Contracts
