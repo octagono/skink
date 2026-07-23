@@ -175,7 +175,6 @@ func Run() (err error) {
 				&cli.IntFlag{Name: "max-connections", Value: 0, Usage: "max concurrent proxy connections per tunnel (0=unlimited)", EnvVars: []string{"SKINK_MAX_CONNECTIONS"}},
 				&cli.Int64Flag{Name: "bandwidth-limit", Value: 0, Usage: "bandwidth limit in bytes/sec per tunnel (0=unlimited)", EnvVars: []string{"SKINK_BANDWIDTH_LIMIT"}},
 				&cli.IntFlag{Name: "idle-timeout", Value: 0, Usage: "proxy connection idle timeout in seconds (0=default 30s)", EnvVars: []string{"SKINK_IDLE_TIMEOUT"}},
-				&cli.BoolFlag{Name: "integrity", Usage: "enable per-message integrity verification (HMAC-SHA256)", EnvVars: []string{"SKINK_INTEGRITY"}},
 				&cli.IntFlag{Name: "padding-min", Value: 0, Usage: "minimum random padding bytes per message (0=disabled)", EnvVars: []string{"SKINK_PADDING_MIN"}},
 				&cli.IntFlag{Name: "padding-max", Value: 0, Usage: "maximum random padding bytes per message (0=disabled)", EnvVars: []string{"SKINK_PADDING_MAX"}},
 				&cli.IntFlag{Name: "rekey-interval", Value: 0, Usage: "seconds between PFS rekeying (0=disabled, uses ECDH over encrypted channel)", EnvVars: []string{"SKINK_REKEY_INTERVAL"}},
