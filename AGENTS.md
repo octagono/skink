@@ -108,8 +108,6 @@ Project root owns project-wide build, release, and CI concerns. Each child owns 
 
 - **`src/utils/`** — File helpers, config directory resolution, temp file marking/cleanup, stdin readiness detection.
 
-- **`src/diskusage/`** — Platform-specific disk space checks (Linux/Unix, Windows via `diskusage_windows.go`).
-
 - **`src/install/`** — Build-time version injection (`updateversion.go`).
 
 - **`src/mcp/`** — MCP (Model Context Protocol) server for AI agent integration. Wraps Skink CLI via `os/exec` with `--agent` flag. Files: `tools.go`, `resources.go`, `client.go`, `guard.go`.
