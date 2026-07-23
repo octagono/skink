@@ -12,7 +12,13 @@ import (
 	log "github.com/schollz/logger"
 )
 
-const TCP_BUFFER_SIZE = 1024 * 64
+const (
+	TCP_BUFFER_SIZE = 1024 * 64
+
+	// UDP_MAX_DATAGRAM is the maximum safe UDP datagram payload size.
+	// 65535 (max UDP) - 8 (UDP header) - 20 (IPv4 header) = 65507.
+	UDP_MAX_DATAGRAM = 65507
+)
 
 // DEFAULT_RELAY is the default relay used (can be set using --relay)
 var (

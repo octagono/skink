@@ -19,11 +19,12 @@ import (
 	"github.com/octagono/skink/src/comm"
 	"github.com/octagono/skink/src/crypt"
 	"github.com/octagono/skink/src/message"
+	"github.com/octagono/skink/src/models"
 	log "github.com/schollz/logger"
 	"github.com/schollz/pake/v3"
 )
 
-const udpMaxDatagram = 65507
+const udpMaxDatagram = models.UDP_MAX_DATAGRAM
 
 // localConnPool reuses TCP connections to the local service for HTTP tunnel mode.
 // Idle connections are kept up to idleTimeout, then closed on next attempt to use.
