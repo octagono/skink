@@ -15,7 +15,7 @@ This package owns all tunnel protocol logic:
 - `server.go` — `Server` with dual-listener (control + data), PAKE auth, stream multiplexing, `RequestProxy`, `TunnelEventHandler`, forward proxy (`FWD|`), exec (`EXEC|`), private access (`ACCESS|`), multi-hop relay hop, WSS transport, named pipe, upstream relay registration.
 - `client.go` — `Client` with reconnect, PAKE, stream data session (yamux or QUIC), jittered heartbeat, SOCKS5 handler, forward stream opening, TLS wrapping, WSS/pipe/QUIC transport, private access mode (`StartAccess`).
 - `stream_session.go` — `StreamSession` interface abstracting yamux and QUIC. `YamuxSessionWrapper` adapts `*yamux.Session`. Both yamux and QUIC sessions satisfy this interface for transparent transport selection.
-- `transport_quic.go` — QUIC transport via quic-go. `QuicDial`, `QuicListen`, `QuicSessionWrapper` (StreamSession over native QUIC streams), `QuicStreamConn` (net.Conn adapter), `GenerateEphemeralCert`.
+- `transport_quic.go` — QUIC transport via quic-go. `QuicDial`, `QuicSessionWrapper` (StreamSession over native QUIC streams), `QuicStreamConn` (net.Conn adapter). Client-side only; server-side QUIC listener (`QuicListen`) removed as dead code.
 - `zerocopy_linux.go` — Linux-only zero-copy via `splice(2)` through kernel pipe buffer and `sendfile(2)` for file-to-socket. `PipeConnZeroCopy` auto-detects splice eligibility.
 - `zerocopy_other.go` — Non-Linux fallback to pooled `io.CopyBuffer`.
 - `fuzz_test.go` — Fuzz tests: `FuzzParseStreamID`, `FuzzClassifyStreamID`, `FuzzParseAccessHeader`. Extracts `parseStreamID`/`classifyStreamID`/`parseAccessHeader` as pure functions.

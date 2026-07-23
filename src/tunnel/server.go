@@ -808,31 +808,6 @@ func putCopyBuf(buf []byte) {
 	copyBufferPool.Put(&buf)
 }
 
-// PipeConn pipes data bidirectionally between two connections and closes both.
-func PipeConn(c1, c2 net.Conn) {
-	var wg sync.WaitGroup
-	wg.Add(2)
-
-	go func() {
-		defer wg.Done()
-		defer c1.Close()
-		defer c2.Close()
-		buf := getCopyBuf()
-		io.CopyBuffer(c1, c2, buf)
-		putCopyBuf(buf)
-	}()
-	go func() {
-		defer wg.Done()
-		defer c1.Close()
-		defer c2.Close()
-		buf := getCopyBuf()
-		io.CopyBuffer(c2, c1, buf)
-		putCopyBuf(buf)
-	}()
-
-	wg.Wait()
-}
-
 // handleExecStream handles a remote execution stream.
 // The stream carries "EXEC|cmd" in the header.
 // For client-side execution, the relay sends a control message and
@@ -881,13 +856,6 @@ func (s *Server) handleExecStream(conn net.Conn, header string) {
 	}
 	respBytes, _ := json.Marshal(resp)
 	conn.Write(respBytes)
-}
-
-// yamuxWindowSize returns the yamux window size from config or default.
-func yamuxWindowSize(cfg *yamux.Config, windowSize int) {
-	if windowSize > 0 {
-		cfg.MaxStreamWindowSize = uint32(windowSize)
-	}
 }
 
 // applyProxyTCPOptions sets TCP_NODELAY and keepalive on a connection.
@@ -1545,12 +1513,6 @@ func generateSubdomain() string {
 
 func generateProxyID() string {
 	b := make([]byte, 8)
-	rand.Read(b)
-	return hex.EncodeToString(b)
-}
-
-func generateToken() string {
-	b := make([]byte, 24)
 	rand.Read(b)
 	return hex.EncodeToString(b)
 }

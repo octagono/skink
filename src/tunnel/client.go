@@ -231,18 +231,6 @@ func (c *Client) Stop() {
 	c.clearResumeState()
 }
 
-// State returns the current tunnel state.
-func (c *Client) State() TunnelState {
-	c.stateMu.RLock()
-	defer c.stateMu.RUnlock()
-	return c.state
-}
-
-// TunnelID returns the assigned tunnel ID.
-func (c *Client) TunnelID() string {
-	return c.tunnelID
-}
-
 // startSOCKS5 starts a local SOCKS5 proxy server that forwards connections
 // through the tunnel relay. Each SOCKS5 CONNECT request opens a yamux stream
 // to the relay with a forward proxy prefix.
@@ -528,21 +516,6 @@ func (c *Client) ensureDataSession() error {
 	c.dataSession = session
 	c.dataPort = port
 	return nil
-}
-
-// PublicURL returns the public URL of the tunnel.
-func (c *Client) PublicURL() string {
-	return c.publicURL
-}
-
-// Subdomain returns the assigned subdomain.
-func (c *Client) Subdomain() string {
-	return c.subdomain
-}
-
-// Token returns the assigned auth token (if any).
-func (c *Client) Token() string {
-	return c.token
 }
 
 func (c *Client) setState(state TunnelState) {
