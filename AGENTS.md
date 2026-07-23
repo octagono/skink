@@ -98,7 +98,7 @@ Project root owns project-wide build, release, and CI concerns. Each child owns 
 
 - **`src/compress/`** — Compression wrapper (currently gzip/deflate).
 
-- **`src/crypt/`** — Encryption layer using NaCl secretbox (XChaCha20-Poly1305).
+- **`src/crypt/`** (AGENTS.md) — Encryption layer using NaCl secretbox (XChaCha20-Poly1305) and AES-GCM, with PBKDF2-HMAC-SHA256 key derivation (600,000 iterations, 16-byte salt per NIST SP 800-132). The PBKDF2 parameters are protocol-breaking — both peers must match.
 
 - **`src/message/`** — Message type definitions and send/receive encoding. Defines all protocol message types including tunnel messages.
 

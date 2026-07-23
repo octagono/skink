@@ -2024,7 +2024,7 @@ func (c *Client) processMessagePake(m message.Message, attempt *transferAttemptS
 
 		// generate salt and send it back to recipient
 		log.Debug("generating salt")
-		salt = make([]byte, 8)
+		salt = make([]byte, 16)
 		if _, rerr := rand.Read(salt); rerr != nil {
 			log.Errorf("can't generate random numbers: %v", rerr)
 			return pakeHandshakeError{err: rerr}
