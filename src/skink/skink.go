@@ -2052,7 +2052,7 @@ func (c *Client) processMessagePake(m message.Message, attempt *transferAttemptS
 	if err != nil {
 		return pakeHandshakeError{err: err}
 	}
-	log.Debugf("generated key = %+x with salt %x", c.Key, salt)
+	log.Debugf("generated key = %x... (masked) with salt %x... (masked)", c.Key[:4], salt[:4])
 
 	// connects to the other ports of the server for transfer
 	var wg sync.WaitGroup
