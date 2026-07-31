@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/rand"
 	"net"
 	"os"
 	"strconv"
@@ -125,6 +126,7 @@ type Client struct {
 	socks5Started    bool
 	rttNanos         int64 // latest smoothed RTT in nanoseconds
 	rttMu            sync.Mutex
+	lastDummySent    time.Time // last time dummy padding traffic was sent
 
 	stopOnce sync.Once
 	quit     chan struct{}
@@ -939,6 +941,18 @@ func (c *Client) controlLoop() error {
 			}
 			heartbeatTicker.Stop()
 			heartbeatTicker = time.NewTicker(hbCfg.NextInterval())
+
+			// Send dummy traffic if padding is enabled
+			if c.config.DummyTrafficInterval > 0 && time.Since(c.lastDummySent) > c.config.DummyTrafficInterval {
+				dummyData := make([]byte, 32+rand.Intn(64)) // 32-96 bytes random padding
+				rand.Read(dummyData)
+				if err := SendTunnelMessage(c.controlConn, c.controlKey, message.TypeHeartbeat, HeartbeatMessage{
+					Timestamp: time.Now().UnixNano(),
+					Padding:   dummyData,
+				}); err == nil {
+					c.lastDummySent = time.Now()
+				}
+			}
 
 		case <-rekeyCh:
 			if err := c.initiateRekey(); err != nil {

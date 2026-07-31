@@ -73,7 +73,8 @@ type ProxyConnectedMessage struct {
 
 // HeartbeatMessage is sent periodically to keep the tunnel alive.
 type HeartbeatMessage struct {
-	Timestamp int64 `json:"ts"`
+	Timestamp int64  `json:"ts"`
+	Padding   []byte `json:"pad,omitempty"` // dummy traffic padding for obfuscation
 }
 
 // TunnelCloseMessage signals tunnel teardown.
@@ -373,6 +374,10 @@ type Config struct {
 	ACLAllow       []string
 	ACLDeny        []string
 	DNSMode        string // "remote" (default), "local", "both"
+
+	// DummyTrafficInterval controls periodic dummy heartbeat messages with
+	// random padding to obfuscate traffic patterns. 0 = disabled.
+	DummyTrafficInterval time.Duration
 }
 
 // ConfigFile is a YAML-serializable configuration for the tunnel client.

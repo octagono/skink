@@ -68,6 +68,7 @@ func registerTunnelCommands(commands *[]*cli.Command) {
 				&cli.IntFlag{Name: "embedded-relay", Value: 0, Usage: "start embedded P2P relay on port (0=disabled, for direct fallback)", EnvVars: []string{"SKINK_EMBEDDED_RELAY"}},
 				&cli.BoolFlag{Name: "adaptive-window", Usage: "auto-tune yamux window based on measured RTT", EnvVars: []string{"SKINK_ADAPTIVE_WINDOW"}},
 				&cli.StringFlag{Name: "dns", Value: "remote", Usage: "DNS resolution mode (remote, local, both)", EnvVars: []string{"SKINK_DNS"}},
+				&cli.StringFlag{Name: "dummy-traffic", Value: "", Usage: "send dummy heartbeat padding at this interval (e.g. 5s, 1m; empty=disabled)", EnvVars: []string{"SKINK_DUMMY_TRAFFIC"}},
 			},
 		},
 		&cli.Command{
@@ -166,6 +167,13 @@ func tunnelCmd(c *cli.Context) error {
 		RekeyInterval:  c.Int("rekey-interval"),
 		AdaptiveWindow: c.Bool("adaptive-window"),
 		DNSMode:        c.String("dns"),
+	}
+
+	// Dummy traffic padding interval
+	if dt := c.String("dummy-traffic"); dt != "" {
+		if dur, err := time.ParseDuration(dt); err == nil {
+			config.DummyTrafficInterval = dur
+		}
 	}
 
 	if allowStr := c.String("acl-allow"); allowStr != "" {
