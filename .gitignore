@@ -21,12 +21,12 @@
 go.work
 go.work.sum
 
-# Build artifacts
-skink
-skink-static
-skink-mcp
-skink-tunnel
-skink-transfer
+# Build artifacts (root-anchored — bare `skink` would ignore src/skink/ too)
+/skink
+/skink-static
+/skink-mcp
+/skink-tunnel
+/skink-transfer
 build/
 go.work
 go.work.sum
@@ -42,11 +42,11 @@ go.work.sum
 bin/
 src/Skink/test-*
 build/
-Skink
-Skink-static
+/Skink
+/Skink-static
 
-# MCP server binary (from go build ./cmd/mcp/)
-mcp
+# MCP server binary (from go build ./cmd/mcp/) — root-anchored so src/mcp/ is not ignored
+/mcp
 
 # Payload build artifacts (from skink payload command)
 skink-payload-*
