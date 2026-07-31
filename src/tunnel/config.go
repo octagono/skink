@@ -78,6 +78,44 @@ func (c *ConfigFile) ApplyToConfig(cfg *Config) {
 	if c.AccessToken != "" {
 		cfg.AccessToken = c.AccessToken
 	}
+	if c.Transport != "" {
+		cfg.Transport = c.Transport
+	}
+	if c.RekeyInterval > 0 {
+		cfg.RekeyInterval = c.RekeyInterval
+	}
+	if c.DummyTraffic != "" {
+		if d, err := time.ParseDuration(c.DummyTraffic); err == nil {
+			cfg.DummyTrafficInterval = d
+		}
+	}
+	if len(c.ACLAllow) > 0 {
+		cfg.ACLAllow = c.ACLAllow
+	}
+	if len(c.ACLDeny) > 0 {
+		cfg.ACLDeny = c.ACLDeny
+	}
+	if c.DNSMode != "" {
+		cfg.DNSMode = c.DNSMode
+	}
+	if c.ResumeFile != "" {
+		cfg.ResumeFile = c.ResumeFile
+	}
+	if c.YamuxWindowSize > 0 {
+		cfg.YamuxWindowSize = c.YamuxWindowSize
+	}
+	if c.AdaptiveWindow {
+		cfg.AdaptiveWindow = true
+	}
+	if c.MaxConns > 0 {
+		cfg.MaxConns = c.MaxConns
+	}
+	if c.BandwidthLimit > 0 {
+		cfg.BandwidthLimit = c.BandwidthLimit
+	}
+	if c.IdleTimeout > 0 {
+		cfg.IdleTimeout = c.IdleTimeout
+	}
 }
 
 // HotReloadConfig specifies which config fields can be hot-reloaded

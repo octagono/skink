@@ -397,6 +397,71 @@ type ConfigFile struct {
 	AccessToken     string   `yaml:"access_token,omitempty"`
 	Routes          []string `yaml:"routes,omitempty"`
 	BypassRoutes    []string `yaml:"bypass_routes,omitempty"`
+
+	// Transport protocol: "tcp", "wss", "quic", or "pipe".
+	Transport string `yaml:"transport,omitempty"`
+
+	// RekeyInterval triggers session key rotation (PFS). Seconds, 0 = disabled.
+	RekeyInterval int `yaml:"rekey_interval,omitempty"`
+
+	// DummyTraffic sends periodic heartbeat padding to obfuscate silence.
+	// Duration string: "30s", "1m", 0 = disabled.
+	DummyTraffic string `yaml:"dummy_traffic,omitempty"`
+
+	// ACLAllow/ACLDeny restrict which targets the tunnel proxies.
+	ACLAllow []string `yaml:"acl_allow,omitempty"`
+	ACLDeny  []string `yaml:"acl_deny,omitempty"`
+
+	// DNSMode controls DNS resolution: "remote" (default), "local", "both".
+	DNSMode string `yaml:"dns_mode,omitempty"`
+
+	// ResumeFile persists tunnel identity for session resumption.
+	ResumeFile string `yaml:"resume,omitempty"`
+
+	// YamuxWindowSize sets yamux stream window in bytes (default: 16MB).
+	YamuxWindowSize int `yaml:"yamux_window,omitempty"`
+
+	// AdaptiveWindow enables automatic yamux window tuning.
+	AdaptiveWindow bool `yaml:"adaptive_window,omitempty"`
+
+	// MaxConns limits concurrent proxy connections (0 = unlimited).
+	MaxConns int `yaml:"max_connections,omitempty"`
+
+	// BandwidthLimit caps total throughput in bytes/sec (0 = unlimited).
+	BandwidthLimit int64 `yaml:"bandwidth_limit,omitempty"`
+
+	// IdleTimeout closes inactive proxy connections after N seconds (0 = no timeout).
+	IdleTimeout int `yaml:"idle_timeout,omitempty"`
+}
+
+// RelayConfigFile holds relay server configuration loaded from a YAML file.
+// CLI flags override config file values.
+type RelayConfigFile struct {
+	Host           string `yaml:"host,omitempty"`
+	Port           int    `yaml:"port,omitempty"`
+	Transfers      int    `yaml:"transfers,omitempty"`
+	TunnelPort     int    `yaml:"tunnel_port,omitempty"`
+	TunnelHTTPPort int    `yaml:"tunnel_http_port,omitempty"`
+	TunnelDomain   string `yaml:"tunnel_domain,omitempty"`
+	TLSCert        string `yaml:"tls_cert,omitempty"`
+	TLSKey         string `yaml:"tls_key,omitempty"`
+	AutoCert       string `yaml:"autocert,omitempty"`
+	AllowExec      bool   `yaml:"allow_exec,omitempty"`
+	Allowlist      string `yaml:"allowlist,omitempty"`
+	RateLimit      int    `yaml:"rate_limit,omitempty"`
+	MaxConns       int    `yaml:"max_connections,omitempty"`
+	YamuxWindow    int    `yaml:"yamux_window,omitempty"`
+	Persist        string `yaml:"persist,omitempty"`
+	StateKey       string `yaml:"state_key,omitempty"`
+	SyncPort       int    `yaml:"sync_port,omitempty"`
+	SyncPeers      string `yaml:"sync_peers,omitempty"`
+	APIPort        int    `yaml:"api_port,omitempty"`
+	APIToken       string `yaml:"api_token,omitempty"`
+	HealthCheck    int    `yaml:"health_check_interval,omitempty"`
+	Upstream       string `yaml:"upstream,omitempty"`
+	MetricsPort    int    `yaml:"metrics_port,omitempty"`
+	PasswordFile   string `yaml:"password_file,omitempty"`
+	PasswordExec   string `yaml:"password_exec,omitempty"`
 }
 
 // TunnelState tracks the lifecycle state of a tunnel.
