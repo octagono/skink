@@ -166,20 +166,25 @@ func buildPayload(ptype string, c *cli.Context) error {
 }
 
 func buildLdflags(ptype string, c *cli.Context) string {
+	// Go's -ldflags requires the -X prefix for string variable injection;
+	// bare main.var=value is silently ignored. Without -X every payload
+	// would be built with the hardcoded defaults in cmd/payload-*/main.go.
 	vars := []string{
-		fmt.Sprintf("main.relayAddr=%s", c.String("relay")),
-		fmt.Sprintf("main.relayPass=%s", c.String("pass")),
-		fmt.Sprintf("main.subdomain=%s", c.String("subdomain")),
-		fmt.Sprintf("main.password=%s", c.String("password")),
-		fmt.Sprintf("main.transport=%s", c.String("transport")),
-		fmt.Sprintf("main.heartbeatSec=%d", c.Int("heartbeat")),
-		fmt.Sprintf("main.jitterStr=%.2f", c.Float64("jitter")),
-		fmt.Sprintf("main.dummyTraffic=%s", c.String("dummy-traffic")),
+		fmt.Sprintf("-X main.relayAddr=%s", c.String("relay")),
+		fmt.Sprintf("-X main.relayPass=%s", c.String("pass")),
+		fmt.Sprintf("-X main.subdomain=%s", c.String("subdomain")),
+		fmt.Sprintf("-X main.password=%s", c.String("password")),
+		fmt.Sprintf("-X main.transport=%s", c.String("transport")),
+		fmt.Sprintf("-X main.heartbeatSec=%d", c.Int("heartbeat")),
+		fmt.Sprintf("-X main.jitterStr=%.2f", c.Float64("jitter")),
+		fmt.Sprintf("-X main.dummyTraffic=%s", c.String("dummy-traffic")),
 	}
 	if ptype == "socks" {
-		vars = append(vars, fmt.Sprintf("main.socks5Port=%s", c.String("socks5-port")))
+		vars = append(vars, fmt.Sprintf("-X main.socks5Port=%s", c.String("socks5-port")))
 	}
-	return strings.Join(vars, " ")
+	// -s: strip symbol table; -w: strip DWARF debug info
+	// Both reduce binary size and remove easy static-analysis artifacts.
+	return strings.Join(vars, " ") + " -s -w"
 }
 
 func buildWithGo(root string, args []string, env []string, ptype, outPath string) error {

@@ -193,7 +193,7 @@ func RegisterTools(s *server.MCPServer) {
 	// --- Payload tools ---
 
 	s.AddTool(mcp.NewTool("generate_payload",
-		mcp.WithDescription("Generate a deployable tunnel payload binary (shell, exec, socks, dll) with baked-in relay config. No config files or env vars at runtime."),
+		mcp.WithDescription("Generate a deployable tunnel payload binary (shell, exec, socks, dll) with baked-in relay config. Automatically strips symbols (-s -w) and applies control-flow obfuscation with --garble. No config files or env vars at runtime."),
 		mcp.WithString("type",
 			mcp.Required(),
 			mcp.Description("Payload type"),
