@@ -54,4 +54,4 @@ func main() {
 }
 
 // toolCount is the number of tools registered in src/mcp/tools.go.
-const toolCount = 12
+const toolCount = 13

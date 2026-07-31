@@ -150,6 +150,17 @@ func RegisterTools(s *server.MCPServer) {
 		),
 	), handleTunnelStop)
 
+	s.AddTool(mcp.NewTool("relay_status",
+		mcp.WithDescription("Check relay health: uptime, active tunnel count, and proxy metrics via the REST API"),
+		mcp.WithString("server",
+			mcp.Required(),
+			mcp.Description("Relay server address (e.g. relay.example.com:9090)"),
+		),
+		mcp.WithString("api_token",
+			mcp.Description("REST API token (if relay has --api-token set)"),
+		),
+	), handleRelayStatus)
+
 	s.AddTool(mcp.NewTool("tunnel_access",
 		mcp.WithDescription("Connect to a private tunnel using an access token"),
 		mcp.WithString("access_token",
@@ -576,6 +587,31 @@ func handleTunnelStop(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallTo
 		curlArgs = append(curlArgs, "-H", "Authorization: Bearer "+apiToken)
 	}
 	curlArgs = append(curlArgs, fmt.Sprintf("http://%s:%s/api/v1/tunnels/%s", host, DefaultAPIPort, tunnelID))
+
+	return runRawTool(ctx, "curl", curlArgs...)
+}
+
+// handleRelayStatus implements the relay_status tool: GET /api/v1/status on the relay.
+func handleRelayStatus(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	args := req.GetArguments()
+
+	server, ok := args["server"].(string)
+	if !ok || server == "" {
+		return mcp.NewToolResultError("server is required"), nil
+	}
+
+	host := server
+	if strings.Contains(server, ":") {
+		host = strings.Split(server, ":")[0]
+	}
+
+	apiToken, _ := args["api_token"].(string)
+
+	curlArgs := []string{"-s"}
+	if apiToken != "" {
+		curlArgs = append(curlArgs, "-H", "Authorization: Bearer "+apiToken)
+	}
+	curlArgs = append(curlArgs, fmt.Sprintf("http://%s:%s/api/v1/status", host, DefaultAPIPort))
 
 	return runRawTool(ctx, "curl", curlArgs...)
 }
