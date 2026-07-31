@@ -113,6 +113,7 @@ func Run() (err error) {
 			HelpName:    "Skink relay",
 			Action:      relay,
 			Flags: []cli.Flag{
+				&cli.StringFlag{Name: "config", Value: "", Usage: "YAML config file for relay settings (CLI flags override)", EnvVars: []string{"SKINK_RELAY_CONFIG"}},
 				&cli.StringFlag{Name: "host", Usage: "host of the relay"},
 				&cli.StringFlag{Name: "ports", Value: "9009,9010,9011,9012,9013", Usage: "ports of the relay", EnvVars: []string{"SKINK_PORTS"}},
 				&cli.IntFlag{Name: "port", Value: 9009, Usage: "base port for the relay", EnvVars: []string{"SKINK_PORT"}},
@@ -909,6 +910,85 @@ func relay(c *cli.Context) (err error) {
 	if c.Bool("debug") {
 		debugString = "debug"
 	}
+
+	// Load YAML config file if specified (CLI flags override)
+	configPath := c.String("config")
+	if configPath != "" {
+		rc, loadErr := tunnel.LoadRelayConfig(configPath)
+		if loadErr != nil {
+			return fmt.Errorf("load relay config %s: %w", configPath, loadErr)
+		}
+		log.Infof("loaded relay config from %s", configPath)
+
+		// Apply config defaults for flags not explicitly set on CLI
+		if !c.IsSet("tunnel-port") && rc.TunnelPort > 0 {
+			_ = c.Set("tunnel-port", strconv.Itoa(rc.TunnelPort))
+		}
+		if !c.IsSet("tunnel-http-port") && rc.TunnelHTTPPort > 0 {
+			_ = c.Set("tunnel-http-port", strconv.Itoa(rc.TunnelHTTPPort))
+		}
+		if !c.IsSet("tunnel-domain") && rc.TunnelDomain != "" {
+			_ = c.Set("tunnel-domain", rc.TunnelDomain)
+		}
+		if !c.IsSet("tunnel-tls-cert") && rc.TLSCert != "" {
+			_ = c.Set("tunnel-tls-cert", rc.TLSCert)
+		}
+		if !c.IsSet("tunnel-tls-key") && rc.TLSKey != "" {
+			_ = c.Set("tunnel-tls-key", rc.TLSKey)
+		}
+		if !c.IsSet("tunnel-autocert") && rc.AutoCert != "" {
+			_ = c.Set("tunnel-autocert", rc.AutoCert)
+		}
+		if !c.IsSet("allow-exec") && rc.AllowExec {
+			_ = c.Set("allow-exec", "true")
+		}
+		if !c.IsSet("tunnel-allowlist") && rc.Allowlist != "" {
+			_ = c.Set("tunnel-allowlist", rc.Allowlist)
+		}
+		if !c.IsSet("tunnel-rate-limit") && rc.RateLimit > 0 {
+			_ = c.Set("tunnel-rate-limit", strconv.Itoa(rc.RateLimit))
+		}
+		if !c.IsSet("tunnel-max-conns") && rc.MaxConns > 0 {
+			_ = c.Set("tunnel-max-conns", strconv.Itoa(rc.MaxConns))
+		}
+		if !c.IsSet("yamux-window") && rc.YamuxWindow > 0 {
+			_ = c.Set("yamux-window", strconv.Itoa(rc.YamuxWindow))
+		}
+		if !c.IsSet("metrics-port") && rc.MetricsPort > 0 {
+			_ = c.Set("metrics-port", strconv.Itoa(rc.MetricsPort))
+		}
+		if !c.IsSet("tunnel-password-file") && rc.PasswordFile != "" {
+			_ = c.Set("tunnel-password-file", rc.PasswordFile)
+		}
+		if !c.IsSet("tunnel-password-exec") && rc.PasswordExec != "" {
+			_ = c.Set("tunnel-password-exec", rc.PasswordExec)
+		}
+		if !c.IsSet("health-check-interval") && rc.HealthCheck > 0 {
+			_ = c.Set("health-check-interval", strconv.Itoa(rc.HealthCheck))
+		}
+		if !c.IsSet("upstream") && rc.Upstream != "" {
+			_ = c.Set("upstream", rc.Upstream)
+		}
+		if !c.IsSet("api-port") && rc.APIPort > 0 {
+			_ = c.Set("api-port", strconv.Itoa(rc.APIPort))
+		}
+		if !c.IsSet("api-token") && rc.APIToken != "" {
+			_ = c.Set("api-token", rc.APIToken)
+		}
+		if !c.IsSet("persist") && rc.Persist != "" {
+			_ = c.Set("persist", rc.Persist)
+		}
+		if !c.IsSet("state-key") && rc.StateKey != "" {
+			_ = c.Set("state-key", rc.StateKey)
+		}
+		if !c.IsSet("sync-port") && rc.SyncPort > 0 {
+			_ = c.Set("sync-port", strconv.Itoa(rc.SyncPort))
+		}
+		if !c.IsSet("sync-peers") && rc.SyncPeers != "" {
+			_ = c.Set("sync-peers", rc.SyncPeers)
+		}
+	}
+
 	host := c.String("host")
 	var ports []string
 

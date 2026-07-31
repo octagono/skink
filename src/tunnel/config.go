@@ -27,6 +27,19 @@ func LoadConfigFile(path string) (*ConfigFile, error) {
 	return &cfg, nil
 }
 
+// LoadRelayConfig loads a relay server configuration from a YAML file.
+func LoadRelayConfig(path string) (*RelayConfigFile, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read relay config %s: %w", path, err)
+	}
+	var cfg RelayConfigFile
+	if err := yaml.Unmarshal(data, &cfg); err != nil {
+		return nil, fmt.Errorf("parse relay config %s: %w", path, err)
+	}
+	return &cfg, nil
+}
+
 // ApplyToConfig applies ConfigFile values to a Config struct.
 // Only non-zero fields override existing values.
 func (c *ConfigFile) ApplyToConfig(cfg *Config) {
