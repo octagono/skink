@@ -106,10 +106,11 @@ func payloadDllCmd(c *cli.Context) error {
 }
 
 func buildPayload(ptype string, c *cli.Context) error {
-	// Resolve project root (directory containing go.mod)
+	// Resolve project root (directory containing go.mod).
+	// Must be run from within the skink source tree on this machine.
 	root, err := findGoModRoot()
 	if err != nil {
-		return fmt.Errorf("find project root: %w", err)
+		return fmt.Errorf("skink payload must be run from the skink source tree (containing go.mod): %w", err)
 	}
 
 	// Determine output path
