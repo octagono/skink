@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/octagono/skink/src/utils"
 	"golang.org/x/time/rate"
 )
 
@@ -43,8 +44,8 @@ func putBuffer(buf []byte) {
 // Ownership of both connections is transferred — both are closed when piping completes.
 func PipeConnections(conn1, conn2 net.Conn) (int64, int64, error) {
 	// Apply TCP optimizations (P2 perf)
-	applyTCPOptions(conn1)
-	applyTCPOptions(conn2)
+	utils.ApplyConnOptions(conn1)
+	utils.ApplyConnOptions(conn2)
 
 	var wg sync.WaitGroup
 	var bytes1, bytes2 int64
@@ -89,16 +90,6 @@ func PipeConnections(conn1, conn2 net.Conn) (int64, int64, error) {
 	wg.Wait()
 
 	return bytes1, bytes2, pipeErr
-}
-
-// applyTCPOptions sets TCP_NODELAY and keepalive on a connection if it's a *net.TCPConn.
-// This eliminates Nagle's 40ms coalescing delay and detects dead peers.
-func applyTCPOptions(conn net.Conn) {
-	if tcp, ok := conn.(*net.TCPConn); ok {
-		_ = tcp.SetNoDelay(true)   // disable Nagle for low-latency tunnels
-		_ = tcp.SetKeepAlive(true) // detect dead peers
-		_ = tcp.SetKeepAlivePeriod(30 * time.Second)
-	}
 }
 
 // RateLimiter is a per-IP token bucket rate limiter using golang.org/x/time/rate.

@@ -1,6 +1,7 @@
 package tunnel
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"net"
@@ -10,6 +11,7 @@ import (
 	"github.com/octagono/skink/src/comm"
 	"github.com/octagono/skink/src/crypt"
 	"github.com/octagono/skink/src/message"
+	"github.com/octagono/skink/src/utils"
 	log "github.com/schollz/logger"
 	"github.com/schollz/pake/v3"
 )
@@ -32,7 +34,8 @@ func NewEmbeddedRelay(port int, password string) *EmbeddedRelay {
 
 func (e *EmbeddedRelay) Start() error {
 	addr := fmt.Sprintf(":%d", e.port)
-	ln, err := net.Listen("tcp", addr)
+	lc := net.ListenConfig{Control: utils.ListenControl}
+	ln, err := lc.Listen(context.Background(), "tcp", addr)
 	if err != nil {
 		return fmt.Errorf("embed relay listen: %w", err)
 	}

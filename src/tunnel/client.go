@@ -20,6 +20,7 @@ import (
 	"github.com/octagono/skink/src/crypt"
 	"github.com/octagono/skink/src/message"
 	"github.com/octagono/skink/src/models"
+	"github.com/octagono/skink/src/utils"
 	log "github.com/schollz/logger"
 	"github.com/schollz/pake/v3"
 )
@@ -235,7 +236,8 @@ func (c *Client) Stop() {
 // through the tunnel relay. Each SOCKS5 CONNECT request opens a yamux stream
 // to the relay with a forward proxy prefix.
 func (c *Client) startSOCKS5(addr string) (net.Listener, error) {
-	listener, err := net.Listen("tcp", addr)
+	lc := net.ListenConfig{Control: utils.ListenControl}
+	listener, err := lc.Listen(context.Background(), "tcp", addr)
 	if err != nil {
 		return nil, fmt.Errorf("socks5 listen %s: %w", addr, err)
 	}
@@ -1293,11 +1295,7 @@ func (c *Client) getOrCreateDataSession() (StreamSession, error) {
 	}
 
 	// Apply TCP optimizations
-	if tcp, ok := conn.(*net.TCPConn); ok {
-		_ = tcp.SetNoDelay(true)
-		_ = tcp.SetKeepAlive(true)
-		_ = tcp.SetKeepAlivePeriod(30 * time.Second)
-	}
+	utils.ApplyConnOptions(conn)
 
 	cfg := yamux.DefaultConfig()
 	cfg.MaxStreamWindowSize = 16 * 1024 * 1024 // 16MB
@@ -1538,7 +1536,8 @@ func (c *Client) StartAccess() error {
 // accessListenLoop listens on a local address and bridges each connection
 // through a yamux stream with the ACCESS| prefix.
 func (c *Client) accessListenLoop(session *yamux.Session, localAddr, accessToken string) error {
-	listener, err := net.Listen("tcp", localAddr)
+	lc := net.ListenConfig{Control: utils.ListenControl}
+	listener, err := lc.Listen(context.Background(), "tcp", localAddr)
 	if err != nil {
 		return fmt.Errorf("access listen %s: %w", localAddr, err)
 	}

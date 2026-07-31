@@ -15,6 +15,7 @@ import (
 	"github.com/octagono/skink/src/comm"
 	"github.com/octagono/skink/src/crypt"
 	"github.com/octagono/skink/src/models"
+	"github.com/octagono/skink/src/utils"
 )
 
 type server struct {
@@ -135,7 +136,9 @@ func (s *server) run() (err error) {
 	}
 	addr = strings.Replace(addr, "127.0.0.1", "0.0.0.0", 1)
 	log.Infof("starting TCP server on %s", addr)
-	lc := net.ListenConfig{}
+	lc := net.ListenConfig{
+		Control: utils.ListenControl,
+	}
 	s.stop.server, err = lc.Listen(s.stop.ctx, network, addr)
 	if err != nil {
 		return fmt.Errorf("error listening on %s: %w", addr, err)
@@ -161,6 +164,7 @@ func (s *server) run() (err error) {
 		if err != nil {
 			return fmt.Errorf("problem accepting connection: %w", err)
 		}
+		utils.ApplyConnOptions(connection)
 		log.Debugf("client %s connected", connection.RemoteAddr().String())
 		s.stop.wg.Add(1)
 		go func(connection net.Conn) {

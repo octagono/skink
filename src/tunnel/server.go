@@ -19,6 +19,7 @@ import (
 	"github.com/octagono/skink/src/comm"
 	"github.com/octagono/skink/src/crypt"
 	"github.com/octagono/skink/src/message"
+	"github.com/octagono/skink/src/utils"
 	log "github.com/schollz/logger"
 	"github.com/schollz/pake/v3"
 )
@@ -342,7 +343,8 @@ func (s *Server) Start() error {
 	}
 
 	var err error
-	s.listener, err = net.Listen("tcp", addr)
+	lc := net.ListenConfig{Control: utils.ListenControl}
+	s.listener, err = lc.Listen(context.Background(), "tcp", addr)
 	if err != nil {
 		return fmt.Errorf("tunnel server listen on %s: %w", addr, err)
 	}
@@ -355,7 +357,7 @@ func (s *Server) Start() error {
 		dataAddr = fmt.Sprintf(":%d", s.dataPort)
 	}
 
-	s.dataListener, err = net.Listen("tcp", dataAddr)
+	s.dataListener, err = lc.Listen(context.Background(), "tcp", dataAddr)
 	if err != nil {
 		s.listener.Close()
 		return fmt.Errorf("tunnel server listen on data port %s: %w", dataAddr, err)
@@ -417,7 +419,7 @@ func (s *Server) Start() error {
 
 	if s.syncPort > 0 {
 		addr := fmt.Sprintf(":%d", s.syncPort)
-		ln, err := net.Listen("tcp", addr)
+		ln, err := lc.Listen(context.Background(), "tcp", addr)
 		if err != nil {
 			log.Warnf("sync listen on %s: %v", addr, err)
 		} else {
@@ -536,7 +538,7 @@ func (s *Server) HandleConnection(rawConn net.Conn) {
 	defer s.wg.Done()
 	defer rawConn.Close()
 
-	applyProxyTCPOptions(rawConn)
+	utils.ApplyConnOptions(rawConn)
 
 	c := comm.New(rawConn)
 
@@ -586,7 +588,7 @@ func (s *Server) dataAcceptLoop() {
 // handleDataSession wraps a TCP connection in a yamux server session and
 // accepts streams from it. Each stream carries one proxy data channel.
 func (s *Server) handleDataSession(conn net.Conn) {
-	applyProxyTCPOptions(conn)
+	utils.ApplyConnOptions(conn)
 
 	cfg := yamux.DefaultConfig()
 	cfg.MaxStreamWindowSize = 16 * 1024 * 1024 // 16MB default
@@ -853,15 +855,6 @@ func (s *Server) handleExecStream(conn net.Conn, header string) {
 	conn.Write(respBytes)
 }
 
-// applyProxyTCPOptions sets TCP_NODELAY and keepalive on a connection.
-func applyProxyTCPOptions(conn net.Conn) {
-	if tcp, ok := conn.(*net.TCPConn); ok {
-		_ = tcp.SetNoDelay(true)
-		_ = tcp.SetKeepAlive(true)
-		_ = tcp.SetKeepAlivePeriod(30 * time.Second)
-	}
-}
-
 // handleTunnelRegister handles a new tunnel control connection registration.
 func (s *Server) handleTunnelRegister(c *comm.Comm, key []byte, payload []byte, rawConn net.Conn) {
 	var reg TunnelRegistration
@@ -1123,6 +1116,7 @@ func (s *Server) controlLoop(c *comm.Comm, key []byte, entry *TunnelEntry) {
 	go func() {
 		for {
 			msgType, payload, err := ReceiveTunnelMessage(c, key)
+			utils.RearmQuickAck(c.Connection())
 			select {
 			case msgCh <- msgResult{msgType, payload, err}:
 			case <-doneCh:
