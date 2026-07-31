@@ -1,0 +1,54 @@
+[Unit]
+Description=Skink Relay Server — Encrypted Tunnel Platform
+After=network.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nobody
+Group=nogroup
+WorkingDirectory=/var/lib/skink
+
+# Relay has NO --config flag. All settings are CLI flags.
+# --pass comes from SKINK_PASS env (don't hardcode secrets in unit files).
+ExecStart=/usr/local/bin/skink relay \
+    --tunnel-port 9090 \
+    --tunnel-http-port 8080 \
+    --metrics-port 9092 \
+    --persist /var/lib/skink/state.json \
+    --sync-port 9400 \
+    --sync-peers relay-b.lab.local:9400,relay-c.lab.local:9400 \
+    --state-key "${STATE_KEY}" \
+    --api-port 9093 \
+    --allow-exec
+
+Environment=SKINK_MEMLIMIT=256
+Environment=SKINK_PASS=replace-me-with-real-secret
+EnvironmentFile=-/etc/skink/relay.env
+
+# Security hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/skink /var/log/skink
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+SystemCallFilter=~@clock @debug @module @mount @raw-io @reboot @swap
+MemoryDenyWriteExecute=yes
+
+Restart=always
+RestartSec=5
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=skink-relay
+
+[Install]
+WantedBy=multi-user.target

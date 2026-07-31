@@ -1,0 +1,56 @@
+# =============================================
+# Skink — Tunnel Client YAML Configuration
+# =============================================
+# Fields map to src/tunnel/config.go ConfigFile.
+# Flags NOT in ConfigFile go in the systemd ExecStart.
+# See README.md for full CLI reference.
+
+server: "relay-a.lab.local:9090,relay-b.lab.local:9090,relay-c.lab.local:9090"
+type: socks5
+private: true
+
+# === Encryption ===
+password: ""                   # tunnel password for Basic Auth (HTTP type)
+token: ""                      # bearer token (alternative to password)
+
+# === Heartbeat ===
+heartbeat_interval: 30         # seconds
+heartbeat_jitter: 0.6
+
+# === Transport ===
+transport: quic                # tcp, wss, quic, or pipe
+rekey_interval: 600            # session key rotation (seconds, 0 = disabled)
+
+# === Traffic Obfuscation ===
+dummy_traffic: "30s"           # periodic heartbeat padding (0 = disabled)
+
+# === SOCKS5 ===
+socks5_port: 1080              # local SOCKS5 proxy port (--type socks5 only)
+
+# === TLS ===
+tls: true                      # wrap control channel in TLS
+tls_skip_verify: false
+
+# === Access Control ===
+subdomain: ""                  # fixed subdomain (random if empty)
+acl_allow:                     # restrict proxy targets
+  - "10.0.0.0/8"
+  - "192.168.0.0/16"
+dns_mode: local                # remote (default), local, both
+
+# === Session ===
+resume: "/var/lib/skink/resume.json"  # persist tunnel identity
+yamux_window: 16777216         # stream window size (default: 16MB)
+adaptive_window: true          # auto-tune yamux window
+max_connections: 0             # concurrent proxy limit (0 = unlimited)
+bandwidth_limit: 0             # throughput cap bytes/sec (0 = unlimited)
+idle_timeout: 120              # close idle connections after N seconds
+
+# === Split Tunneling ===
+routes:
+  - "10.0.0.0/8"
+  - "172.16.0.0/12"
+  - "192.168.0.0/16"
+  - "*.lab.local"
+bypass_routes:
+  - "0.0.0.0/0"

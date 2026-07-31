@@ -1,0 +1,59 @@
+[Unit]
+Description=Skink Client Tunnel — Encrypted Tunnel Endpoint
+After=network.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nobody
+Group=nogroup
+WorkingDirectory=/var/lib/skink
+
+# YAML config for static fields (server, type, routes, etc.).
+# CLI flags for fields NOT in the YAML ConfigFile spec.
+ExecStart=/usr/local/bin/skink tunnel \
+    --config /etc/skink/skink-client.yaml \
+    --transport quic \
+    --compress gzip \
+    --rekey-interval 600 \
+    --dummy-traffic 30s \
+    --padding-min 256 \
+    --padding-max 2048 \
+    --stun-server stun.l.google.com:19302 \
+    --adaptive-window \
+    --resume /var/lib/skink/skink-resume.json \
+    --acl-allow 10.0.0.0/8,192.168.0.0/16
+
+Environment=SKINK_MEMLIMIT=256
+Environment=SKINK_PASS=replace-me-with-real-secret
+EnvironmentFile=-/etc/skink/client.env
+
+# Security hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/skink /var/log/skink
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+SystemCallFilter=~@clock @debug @module @mount @raw-io @reboot @swap
+
+# NOTE: MemoryDenyWriteExecute=yes blocks --memexec (memfd_create + execveat).
+# Set to 'no' if you need in-memory binary execution on this endpoint.
+MemoryDenyWriteExecute=yes
+
+Restart=always
+RestartSec=5
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=skink-client
+
+[Install]
+WantedBy=multi-user.target

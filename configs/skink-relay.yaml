@@ -1,0 +1,45 @@
+# Skink — Relay server YAML configuration
+# Maps to src/tunnel/protocol.go RelayConfigFile.
+# CLI flags override config values. Use with: skink relay --config skink-relay.yaml
+
+host: "relay-a.lab.local"
+port: 9009
+transfers: 5
+
+tunnel_port: 9090
+tunnel_http_port: 8080
+tunnel_domain: "relay-a.lab.local"
+
+# === TLS ===
+# tls_cert: "/etc/skink/cert.pem"
+# tls_key: "/etc/skink/key.pem"
+# autocert: "relay-a.lab.local"
+
+# === Tunnel Controls ===
+allow_exec: true
+# allowlist: "10.0.0.0/8,192.168.0.0/16"
+# rate_limit: 0
+# max_connections: 0
+
+# === HA and Persistence ===
+persist: "/var/lib/skink/state.json"
+# state_key: "your-encryption-key"
+# sync_port: 9400
+# sync_peers: "relay-b.lab.local:9400,relay-c.lab.local:9400"
+
+# === API ===
+# api_port: 9093
+# api_token: "your-api-token"
+
+# === Health ===
+health_check_interval: 30
+
+# === Multi-hop ===
+# upstream: "relay-b.internal:9090"
+
+# === Metrics ===
+metrics_port: 9092
+
+# === Secure password sources ===
+# password_file: "/etc/skink/relay-pass"
+# password_exec: "vault kv get -field=pass secret/skink-relay"
