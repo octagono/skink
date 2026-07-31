@@ -631,6 +631,9 @@ func (c *Client) tryConnect(serverAddr string) error {
 				c.subdomain = info.Subdomain
 				c.token = info.Token
 				log.Infof("tunnel resumed: %s → %s", info.PublicURL, c.config.LocalAddr)
+				if info.AccessToken != "" {
+					log.Infof("access token: %s", info.AccessToken)
+				}
 				return nil
 			}
 			c.clearResumeState()
@@ -678,6 +681,9 @@ func (c *Client) tryConnect(serverAddr string) error {
 		log.Infof("tunnel established: %s → %s", info.PublicURL, c.config.LocalAddr)
 		if info.Token != "" {
 			log.Infof("auth token: %s", info.Token)
+		}
+		if info.AccessToken != "" {
+			log.Infof("access token: %s", info.AccessToken)
 		}
 		if c.config.ResumeFile != "" {
 			c.saveResumeState(info.TunnelID, info.Token)
@@ -790,6 +796,9 @@ func (c *Client) connectWS(addr string) error {
 		c.token = info.Token
 
 		log.Infof("tunnel established (WS): %s → %s", info.PublicURL, c.config.LocalAddr)
+		if info.AccessToken != "" {
+			log.Infof("access token: %s", info.AccessToken)
+		}
 
 	case message.TypeTunnelError:
 		var errMsg TunnelErrorMessage
@@ -880,6 +889,9 @@ func (c *Client) connectPipe() error {
 		c.subdomain = info.Subdomain
 		c.token = info.Token
 		log.Infof("tunnel established (pipe): %s → %s", info.PublicURL, c.config.LocalAddr)
+		if info.AccessToken != "" {
+			log.Infof("access token: %s", info.AccessToken)
+		}
 
 	case message.TypeTunnelError:
 		var errMsg TunnelErrorMessage
