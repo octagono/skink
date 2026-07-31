@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -22,6 +23,11 @@ type SkinkResult struct {
 // RunSkink executes a skink command with --agent and returns the parsed result.
 // Uses CommandContext with a configurable timeout derived from the context.
 func RunSkink(ctx context.Context, args ...string) (*SkinkResult, error) {
+	return RunSkinkWithEnv(ctx, nil, args...)
+}
+
+// RunSkinkWithEnv is like RunSkink but adds extra environment variables.
+func RunSkinkWithEnv(ctx context.Context, extraEnv []string, args ...string) (*SkinkResult, error) {
 	binary, err := FindSkinkBinary()
 	if err != nil {
 		return nil, err
@@ -30,6 +36,9 @@ func RunSkink(ctx context.Context, args ...string) (*SkinkResult, error) {
 	// Build the command with --agent for structured JSON output
 	cmdArgs := append([]string{"--agent"}, args...)
 	cmd := exec.CommandContext(ctx, binary, cmdArgs...)
+	if len(extraEnv) > 0 {
+		cmd.Env = append(os.Environ(), extraEnv...)
+	}
 
 	// Capture stdout (JSON result) and stderr (errors/logs)
 	stdout, err := cmd.Output()

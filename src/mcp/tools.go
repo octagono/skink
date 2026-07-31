@@ -379,7 +379,9 @@ func handleReceiveFiles(ctx context.Context, req mcp.CallToolRequest) (*mcp.Call
 		return mcp.NewToolResultError("code is required"), nil
 	}
 
-	cmdArgs := []string{"receive", "--code", code, "--yes", "--overwrite"}
+	// There is NO "receive" subcommand — receive is the default action.
+	// The code is passed via SKINK_SECRET env, not --code (which is send-only).
+	cmdArgs := []string{"--yes", "--overwrite"}
 	if outputDir, ok := args["output_dir"].(string); ok && outputDir != "" {
 		cmdArgs = append(cmdArgs, "--out", outputDir)
 	}
