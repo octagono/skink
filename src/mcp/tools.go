@@ -243,6 +243,26 @@ func RegisterTools(s *server.MCPServer) {
 			mcp.DefaultBool(false),
 		),
 	), handleGeneratePayload)
+
+	// --- Remote exec tool ---
+
+	s.AddTool(mcp.NewTool("exec_command",
+		mcp.WithDescription("Execute a command on a remote machine through a tunnel relay (requires --allow-exec on relay)"),
+		mcp.WithString("server",
+			mcp.Required(),
+			mcp.Description("Relay server address (e.g. relay.example.com:9090)"),
+		),
+		mcp.WithString("command",
+			mcp.Required(),
+			mcp.Description("Command to execute (e.g. whoami, uname -a)"),
+		),
+		mcp.WithString("pass",
+			mcp.Description("Relay password (if not set via SKINK_PASS env)"),
+		),
+		mcp.WithString("socks5",
+			mcp.Description("SOCKS5 proxy address (e.g. 127.0.0.1:9050)"),
+		),
+	), handleExecCommand)
 }
 
 // handleGeneratePayload implements the generate_payload tool.
@@ -299,6 +319,32 @@ func handleGeneratePayload(ctx context.Context, req mcp.CallToolRequest) (*mcp.C
 	if garble, ok := args["garble"].(bool); ok && garble {
 		cmdArgs = append(cmdArgs, "--garble")
 	}
+
+	return runSkinkTool(ctx, req, cmdArgs...)
+}
+
+// handleExecCommand implements the exec_command tool.
+func handleExecCommand(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	args := req.GetArguments()
+
+	server, ok := args["server"].(string)
+	if !ok || server == "" {
+		return mcp.NewToolResultError("server is required"), nil
+	}
+
+	command, ok := args["command"].(string)
+	if !ok || command == "" {
+		return mcp.NewToolResultError("command is required"), nil
+	}
+
+	cmdArgs := []string{"exec", "--server", server}
+	if pass, ok := args["pass"].(string); ok && pass != "" {
+		cmdArgs = append(cmdArgs, "--pass", pass)
+	}
+	if socks5, ok := args["socks5"].(string); ok && socks5 != "" {
+		cmdArgs = append(cmdArgs, "--socks5", socks5)
+	}
+	cmdArgs = append(cmdArgs, "--", command)
 
 	return runSkinkTool(ctx, req, cmdArgs...)
 }
