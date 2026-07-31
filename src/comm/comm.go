@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/magisterquis/connectproxy"
@@ -29,6 +30,16 @@ const maxReadMessageSize = 64 * 1024 * 1024
 // ranges. Keep the guard against malformed streams, but give legitimate large
 // control messages enough time to arrive through a relay.
 const messageBodyReadTimeout = 10 * time.Minute
+
+// bufPool reuses write buffers for large messages, reducing GC pressure during
+// bulk file transfers. Each pooled buffer is a *[]byte (pointer to slice header)
+// per Go vet guidance on sync.Pool. Only used for messages > 1KB total.
+var bufPool = sync.Pool{
+	New: func() interface{} {
+		b := make([]byte, 0, 32768) // 32KB initial capacity
+		return &b
+	},
+}
 
 type Comm struct {
 	connection net.Conn
@@ -146,19 +157,36 @@ func (c *Comm) Close() {
 }
 
 func (c *Comm) Write(b []byte) (n int, err error) {
-	header := new(bytes.Buffer)
-	err = binary.Write(header, binary.LittleEndian, uint32(len(b)))
-	if err != nil {
-		fmt.Println("binary.Write failed:", err)
+	totalSize := len(MAGIC_BYTES) + 4 + len(b)
+
+	if totalSize <= 1024 {
+		// Small control messages: stack-allocated buffer (no heap alloc).
+		var smallBuf [1024]byte
+		copy(smallBuf[:], MAGIC_BYTES[:])
+		binary.LittleEndian.PutUint32(smallBuf[len(MAGIC_BYTES):], uint32(len(b)))
+		copy(smallBuf[len(MAGIC_BYTES)+4:], b)
+		n, err = c.connection.Write(smallBuf[:totalSize])
+	} else {
+		// Large messages: pooled buffer to avoid per-write heap allocation.
+		bufp := bufPool.Get().(*[]byte)
+		defer func() {
+			*bufp = (*bufp)[:0]
+			bufPool.Put(bufp)
+		}()
+		if cap(*bufp) < totalSize {
+			*bufp = make([]byte, totalSize)
+		}
+		*bufp = (*bufp)[:totalSize]
+		copy(*bufp, MAGIC_BYTES[:])
+		binary.LittleEndian.PutUint32((*bufp)[len(MAGIC_BYTES):], uint32(len(b)))
+		copy((*bufp)[len(MAGIC_BYTES)+4:], b)
+		n, err = c.connection.Write(*bufp)
 	}
-	tmpCopy := append(header.Bytes(), b...)
-	tmpCopy = append(MAGIC_BYTES[:], tmpCopy...)
-	n, err = c.connection.Write(tmpCopy)
 	if err != nil {
 		err = fmt.Errorf("connection.Write failed: %w", err)
 		return
 	}
-	if n != len(tmpCopy) {
+	if n != totalSize {
 		err = fmt.Errorf("wanted to write %d but wrote %d", len(b), n)
 		return
 	}
