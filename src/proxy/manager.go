@@ -1,7 +1,6 @@
 package proxy
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"net"
@@ -140,23 +139,6 @@ func (r *RateLimiter) Allow(ip string) bool {
 	r.mu.Unlock()
 
 	return e.limiter.Allow()
-}
-
-// Wait blocks until a request from the given IP is allowed or ctx is canceled.
-func (r *RateLimiter) Wait(ctx context.Context, ip string) error {
-	r.mu.Lock()
-	e, exists := r.limiters[ip]
-	if !exists {
-		e = &rateEntry{
-			limiter:  rate.NewLimiter(r.r, r.burst),
-			lastSeen: time.Now(),
-		}
-		r.limiters[ip] = e
-	}
-	e.lastSeen = time.Now()
-	r.mu.Unlock()
-
-	return e.limiter.Wait(ctx)
 }
 
 // cleanupLoop periodically evicts stale rate limiter entries.
