@@ -13,6 +13,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -189,6 +190,7 @@ func Run() (err error) {
 		&cli.StringFlag{Name: "throttleUpload", Value: "", Usage: "throttle the upload speed e.g. 500k"},
 		&cli.StringFlag{Name: "output", Aliases: []string{"o"}, Value: "text", Usage: "output format (text or json)", EnvVars: []string{"SKINK_OUTPUT"}},
 		&cli.BoolFlag{Name: "agent", Usage: "agent mode: sets --quiet --log-format json --output json --yes", EnvVars: []string{"SKINK_AGENT"}},
+		&cli.Int64Flag{Name: "memlimit", Usage: "soft memory limit in MB (prevents OOM in containers)", Value: 0, EnvVars: []string{"SKINK_MEMLIMIT"}},
 		&cli.BoolFlag{Name: "version", Usage: "print version information (combine with --output json for structured output)"},
 	}
 	app.EnableBashCompletion = true
@@ -208,6 +210,11 @@ func Run() (err error) {
 					}
 				}
 			}
+		}
+		// Set Go runtime soft memory limit (useful in containers to prevent OOM)
+		if memLimit := c.Int64("memlimit"); memLimit > 0 {
+			debug.SetMemoryLimit(memLimit * 1024 * 1024)
+			log.Debugf("memory limit set to %d MB", memLimit)
 		}
 		// Handle --version (with optional --output json)
 		if c.Bool("version") {
