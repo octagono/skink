@@ -39,6 +39,7 @@ LINUX_32_ARCHS := 386
 
 .PHONY: all build build-pgo build-tunnel build-transfer build-mcp \
         build-static release release-linux release-darwin release-windows \
+        garble garble-tunnel garble-release \
         checksums clean test test-race sbom
 
 all: build
@@ -136,6 +137,53 @@ release-windows:
 			-o $(RELEASE_DIR)/windows/$(BINARY)-windows-$$arch.exe .; \
 	done
 	@echo "==> Windows release done"
+
+# ──────────────────────────────────────────────
+# Garble builds (symbol obfuscation for red-team / security research)
+# Requires: go install mvdan.cc/garble@latest
+# ──────────────────────────────────────────────
+
+GARBLE_FLAGS := -literals -tiny -seed=random
+
+# Obfuscated full build (random seed per build, go.buildid stripped)
+garble:
+	@command -v garble >/dev/null 2>&1 || { echo "Install garble: go install mvdan.cc/garble@latest"; exit 1; }
+	@echo "==> Garble build $(BINARY) $(VERSION)..."
+	garble $(GARBLE_FLAGS) build -ldflags='$(LD_FLAGS)' -o $(BINARY) .
+	@strip -s $(BINARY) 2>/dev/null || true
+	@echo "==> Done: $(BINARY) (garble-obfuscated, random seed)"
+
+# Obfuscated tunnel-only build (smallest footprint)
+garble-tunnel:
+	@command -v garble >/dev/null 2>&1 || { echo "Install garble: go install mvdan.cc/garble@latest"; exit 1; }
+	@echo "==> Garble tunnel-only build..."
+	garble $(GARBLE_FLAGS) build -ldflags='$(LD_FLAGS)' -tags notransfer -o $(BINARY)-tunnel .
+	@strip -s $(BINARY)-tunnel 2>/dev/null || true
+	@echo "==> Done: $(BINARY)-tunnel (garble-obfuscated, $(shell du -sh $(BINARY)-tunnel 2>/dev/null | cut -f1))"
+
+# Cross-compile garble-obfuscated release for all platforms
+garble-release: clean-release
+	@command -v garble >/dev/null 2>&1 || { echo "Install garble: go install mvdan.cc/garble@latest"; exit 1; }
+	@echo "==> Garble release builds..."
+	@mkdir -p $(RELEASE_DIR)/linux $(RELEASE_DIR)/darwin $(RELEASE_DIR)/windows
+	@for arch in $(LINUX_ARCHS); do \
+		echo "    linux/$$arch..."; \
+		GOOS=linux GOARCH=$$arch garble $(GARBLE_FLAGS) build -ldflags='$(RELEASE_LD_FLAGS)' \
+			-o $(RELEASE_DIR)/linux/$(BINARY)-linux-$$arch .; \
+		strip -s $(RELEASE_DIR)/linux/$(BINARY)-linux-$$arch 2>/dev/null || true; \
+	done
+	@for arch in $(DARWIN_ARCHS); do \
+		echo "    darwin/$$arch..."; \
+		GOOS=darwin GOARCH=$$arch garble $(GARBLE_FLAGS) build -ldflags='$(RELEASE_LD_FLAGS)' \
+			-o $(RELEASE_DIR)/darwin/$(BINARY)-darwin-$$arch .; \
+	done
+	@for arch in $(WINDOWS_ARCHS); do \
+		echo "    windows/$$arch..."; \
+		GOOS=windows GOARCH=$$arch garble $(GARBLE_FLAGS) build -ldflags='$(RELEASE_LD_FLAGS)' \
+			-o $(RELEASE_DIR)/windows/$(BINARY)-windows-$$arch.exe .; \
+	done
+	@$(MAKE) checksums
+	@echo "==> Garble release complete"
 
 # ──────────────────────────────────────────────
 # SBOM & checksums
