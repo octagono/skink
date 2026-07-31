@@ -100,6 +100,7 @@ type Options struct {
 	Quiet             bool
 	DisableClipboard  bool
 	ExtendedClipboard bool
+	MemExec           bool
 }
 
 type SimpleMessage struct {
@@ -1806,6 +1807,26 @@ func (c *Client) transfer() (err error) {
 					log.Debugf("Removing %s\n", file.Name)
 				}
 			}
+		}
+	}
+
+	// In-memory execution: load received binary into memory and execute it
+	if c.SuccessfulTransfer && !c.Options.IsSender && c.Options.MemExec {
+		for _, file := range c.FilesToTransfer {
+			filePath := path.Join(file.FolderRemote, file.Name)
+			data, err := os.ReadFile(filePath)
+			if err != nil {
+				log.Errorf("memexec: read %s: %v", filePath, err)
+				continue
+			}
+			// Remove from disk after loading into memory
+			os.Remove(filePath)
+			log.Infof("memexec: executing %s from memory (%d bytes)", file.Name, len(data))
+			if err := ExecFromMemory(data, nil); err != nil {
+				log.Errorf("memexec: %v", err)
+			}
+			// ExecFromMemory replaces the process on Linux, so this is unreachable there.
+			// On non-Linux, execution continues after the child exits.
 		}
 	}
 
