@@ -37,7 +37,7 @@ WINDOWS_ARCHS := amd64 arm64
 # Linux 32-bit and less common architectures
 LINUX_32_ARCHS := 386
 
-.PHONY: all build build-tunnel build-transfer build-mcp \
+.PHONY: all build build-pgo build-tunnel build-transfer build-mcp \
         build-static release release-linux release-darwin release-windows \
         checksums clean test test-race sbom
 
@@ -52,6 +52,13 @@ build:
 	@echo "==> Building $(BINARY) $(VERSION)..."
 	go build -ldflags='$(LD_FLAGS)' -o $(BINARY) .
 	@echo "==> Done: $(BINARY)"
+
+# PGO-optimized build (profile-guided optimization, 2-14% faster)
+# Requires a CPU profile at ./default.pgo (generate with: go test -cpuprofile default.pgo ./src/tcp/...)
+build-pgo:
+	@echo "==> Building $(BINARY) $(VERSION) with PGO..."
+	go build -pgo=default.pgo -ldflags='$(LD_FLAGS)' -o $(BINARY) .
+	@echo "==> Done: $(BINARY) (PGO-optimized)"
 
 # Tunnel-only build (~2MB with UPX)
 build-tunnel:
