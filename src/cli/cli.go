@@ -160,6 +160,7 @@ func Run() (err error) {
 	// When the notunnel build tag is set, cli_notunnel.go provides a no-op stub.
 	// When not set, cli_tunnel.go appends tunnel, exec, and noise-keygen commands.
 	registerTunnelCommands(&app.Commands)
+	registerPayloadCommands(&app.Commands)
 
 	app.Flags = []cli.Flag{
 		&cli.BoolFlag{Name: "internal-dns", Usage: "use a built-in DNS stub resolver rather than the host operating system"},

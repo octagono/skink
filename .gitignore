@@ -47,4 +47,8 @@ Skink-static
 
 # MCP server binary (from go build ./cmd/mcp/)
 mcp
+
+# Payload build artifacts (from skink payload command)
+skink-payload-*
+
 SKINK_COMMANDS.md

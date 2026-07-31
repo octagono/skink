@@ -12,3 +12,6 @@ import (
 
 // registerTunnelCommands is a no-op when building with notunnel tag.
 func registerTunnelCommands(commands *[]*cli.Command) {}
+
+// registerPayloadCommands is a no-op when building with notunnel tag.
+func registerPayloadCommands(commands *[]*cli.Command) {}
