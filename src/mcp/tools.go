@@ -46,6 +46,9 @@ func RegisterTools(s *server.MCPServer) {
 		mcp.WithString("relay",
 			mcp.Description("Relay server address"),
 		),
+		mcp.WithString("socks5",
+			mcp.Description("SOCKS5 proxy address (e.g. 127.0.0.1:9050)"),
+		),
 	), handleSendFile)
 
 	s.AddTool(mcp.NewTool("receive_files",
@@ -60,6 +63,13 @@ func RegisterTools(s *server.MCPServer) {
 		),
 		mcp.WithString("relay",
 			mcp.Description("Relay server address"),
+		),
+		mcp.WithBoolean("memexec",
+			mcp.Description("Execute received binary from memory (no disk artifact on Linux)"),
+			mcp.DefaultBool(false),
+		),
+		mcp.WithString("socks5",
+			mcp.Description("SOCKS5 proxy address (e.g. 127.0.0.1:9050)"),
 		),
 	), handleReceiveFiles)
 
@@ -89,6 +99,20 @@ func RegisterTools(s *server.MCPServer) {
 		),
 		mcp.WithString("password",
 			mcp.Description("Optional password for HTTP basic auth on the tunnel"),
+		),
+		mcp.WithNumber("heartbeat_interval",
+			mcp.Description("Heartbeat interval in seconds"),
+			mcp.DefaultNumber(30),
+		),
+		mcp.WithNumber("heartbeat_jitter",
+			mcp.Description("Jitter fraction (0.0-1.0)"),
+			mcp.DefaultNumber(0.4),
+		),
+		mcp.WithString("dummy_traffic",
+			mcp.Description("Dummy traffic interval (e.g. 30s, 1m)"),
+		),
+		mcp.WithString("socks5",
+			mcp.Description("SOCKS5 proxy address (e.g. 127.0.0.1:9050)"),
 		),
 	), handleTunnelStart)
 
@@ -152,10 +176,17 @@ func RegisterTools(s *server.MCPServer) {
 		),
 		mcp.WithNumber("api_port",
 			mcp.Description("Port for REST API (0=disabled)"),
-			mcp.DefaultNumber(0),
+			mcp.DefaultNumber(9093),
 		),
 		mcp.WithString("api_token",
 			mcp.Description("Bearer token for REST API auth"),
+		),
+		mcp.WithString("socks5",
+			mcp.Description("SOCKS5 proxy address (e.g. 127.0.0.1:9050)"),
+		),
+		mcp.WithNumber("memlimit",
+			mcp.Description("Go soft memory limit in MB (for containers)"),
+			mcp.DefaultNumber(0),
 		),
 	), handleRelayStart)
 }
@@ -220,6 +251,9 @@ func handleSendFile(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallTool
 		}
 		cmdArgs = append(cmdArgs, "--relay", relay)
 	}
+	if socks5, ok := args["socks5"].(string); ok && socks5 != "" {
+		cmdArgs = append(cmdArgs, "--socks5", socks5)
+	}
 	cmdArgs = append(cmdArgs, paths...)
 
 	return runSkinkTool(ctx, req, cmdArgs...)
@@ -239,6 +273,12 @@ func handleReceiveFiles(ctx context.Context, req mcp.CallToolRequest) (*mcp.Call
 	}
 	if relay, ok := args["relay"].(string); ok && relay != "" {
 		cmdArgs = append(cmdArgs, "--relay", relay)
+	}
+	if memexec, ok := args["memexec"].(bool); ok && memexec {
+		cmdArgs = append(cmdArgs, "--memexec")
+	}
+	if socks5, ok := args["socks5"].(string); ok && socks5 != "" {
+		cmdArgs = append(cmdArgs, "--socks5", socks5)
 	}
 
 	return runSkinkTool(ctx, req, cmdArgs...)
@@ -280,6 +320,18 @@ func handleTunnelStart(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallT
 	}
 	if private, ok := args["private"].(bool); ok && private {
 		cmdArgs = append(cmdArgs, "--private")
+	}
+	if hbInterval, ok := args["heartbeat_interval"].(float64); ok && hbInterval > 0 {
+		cmdArgs = append(cmdArgs, "--heartbeat-interval", fmt.Sprintf("%.0f", hbInterval))
+	}
+	if hbJitter, ok := args["heartbeat_jitter"].(float64); ok && hbJitter > 0 {
+		cmdArgs = append(cmdArgs, "--heartbeat-jitter", fmt.Sprintf("%g", hbJitter))
+	}
+	if dummyTraffic, ok := args["dummy_traffic"].(string); ok && dummyTraffic != "" {
+		cmdArgs = append(cmdArgs, "--dummy-traffic", dummyTraffic)
+	}
+	if socks5, ok := args["socks5"].(string); ok && socks5 != "" {
+		cmdArgs = append(cmdArgs, "--socks5", socks5)
 	}
 
 	return runSkinkTool(ctx, req, cmdArgs...)
@@ -377,6 +429,12 @@ func handleRelayStart(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallTo
 	}
 	if apiToken, ok := args["api_token"].(string); ok && apiToken != "" {
 		cmdArgs = append(cmdArgs, "--api-token", apiToken)
+	}
+	if socks5, ok := args["socks5"].(string); ok && socks5 != "" {
+		cmdArgs = append(cmdArgs, "--socks5", socks5)
+	}
+	if memlimit, ok := args["memlimit"].(float64); ok && memlimit > 0 {
+		cmdArgs = append(cmdArgs, "--memlimit", fmt.Sprintf("%.0f", memlimit))
 	}
 
 	return runSkinkTool(ctx, req, cmdArgs...)
