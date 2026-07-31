@@ -5,6 +5,7 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -30,17 +31,19 @@ type PersistedTunnel struct {
 }
 
 type TunnelStore struct {
-	mu       sync.RWMutex
-	filePath string
-	tunnels  map[string]*PersistedTunnel
-	dirty    bool
-	encKey   []byte
+	mu        sync.RWMutex
+	filePath  string
+	tunnels   map[string]*PersistedTunnel
+	dirty     bool
+	encKey    []byte
+	aeadCache map[string]cipher.AEAD // cached AEAD objects per key hash
 }
 
 func NewTunnelStore(filePath string, password string) *TunnelStore {
 	s := &TunnelStore{
-		filePath: filePath,
-		tunnels:  make(map[string]*PersistedTunnel),
+		filePath:  filePath,
+		tunnels:   make(map[string]*PersistedTunnel),
+		aeadCache: make(map[string]cipher.AEAD),
 	}
 	if password != "" {
 		h := sha256.Sum256([]byte(password))
@@ -188,7 +191,13 @@ func decryptAESGCM(ciphertext, key []byte) ([]byte, error) {
 	return aead.Open(nil, nonce, ciphertext, nil)
 }
 
-func (s *TunnelStore) encrypt(plain []byte) ([]byte, error) {
+// getAEAD returns a cached AES-GCM AEAD cipher for encKey, creating it once.
+// No mutex needed — TunnelStore methods are called sequentially (single relay goroutine).
+func (s *TunnelStore) getAEAD() (cipher.AEAD, error) {
+	cacheKey := hex.EncodeToString(s.encKey)
+	if aead, ok := s.aeadCache[cacheKey]; ok {
+		return aead, nil
+	}
 	block, err := aes.NewCipher(s.encKey)
 	if err != nil {
 		return nil, fmt.Errorf("aes: %w", err)
@@ -196,6 +205,15 @@ func (s *TunnelStore) encrypt(plain []byte) ([]byte, error) {
 	aead, err := cipher.NewGCM(block)
 	if err != nil {
 		return nil, fmt.Errorf("gcm: %w", err)
+	}
+	s.aeadCache[cacheKey] = aead
+	return aead, nil
+}
+
+func (s *TunnelStore) encrypt(plain []byte) ([]byte, error) {
+	aead, err := s.getAEAD()
+	if err != nil {
+		return nil, err
 	}
 	nonce := make([]byte, aead.NonceSize())
 	if _, err := rand.Read(nonce); err != nil {
@@ -205,13 +223,9 @@ func (s *TunnelStore) encrypt(plain []byte) ([]byte, error) {
 }
 
 func (s *TunnelStore) decrypt(ciphertext []byte) ([]byte, error) {
-	block, err := aes.NewCipher(s.encKey)
+	aead, err := s.getAEAD()
 	if err != nil {
-		return nil, fmt.Errorf("aes: %w", err)
-	}
-	aead, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, fmt.Errorf("gcm: %w", err)
+		return nil, err
 	}
 	nonceSize := aead.NonceSize()
 	if len(ciphertext) < nonceSize {
