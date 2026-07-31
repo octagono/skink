@@ -110,6 +110,10 @@ Project root owns project-wide build, release, and CI concerns. Each child owns 
 
 - **`src/mcp/`** — MCP (Model Context Protocol) server for AI agent integration. Wraps Skink CLI via `os/exec` with `--agent` flag. Files: `tools.go`, `resources.go`, `client.go`, `guard.go`.
 - **`cmd/mcp/`** — MCP server binary entry point (`skink-mcp`). Stdio transport for local agent integration.
+- **`cmd/payload-shell/`** — Standalone reverse shell payload binary template. Built by `skink payload shell` with baked-in relay config via ldflags. Spawns `/bin/sh` or `cmd.exe` per connection.
+- **`cmd/payload-exec/`** — Standalone command execution agent payload template. Built by `skink payload exec`. Reads commands from tunnel, executes via `/bin/sh -c`, returns output with `---END---` marker.
+- **`cmd/payload-socks/`** — Standalone SOCKS5 proxy payload template. Built by `skink payload socks`. Registers as SOCKS5 tunnel on relay — no local listener needed.
+- **`cmd/payload-dll/`** — Windows DLL payload template (c-shared, `//go:build cgo`). Built by `skink payload dll`. Exports `StartTunnel()` for reverse shell through relay.
 - **`src/docs/`** — Documentation assets (currently empty of Go files).
 
 - **`.agents/`** (AGENTS.md) — Project-level agent skills in agentskills.io format (opencode/Claude/Cursor-discoverable). Each skill is a folder under `skills/` with a `SKILL.md` (YAML frontmatter `name` + `description` + optional `metadata`) and optional `references/`. Currently ships `skills/skink/` (how to drive the skink CLI: file transfer, relay, tunnels, scan/exec, Tor/SOCKS5 routing, reverse-shell patterns, `--agent`/MCP integration). Mirrors the user-level install at `~/.agents/skills/skink/` so cloners get the same skill automatically. Update in lockstep with the user-level copy.
