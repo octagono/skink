@@ -270,50 +270,6 @@ func WSClientDialer(addr, path string, tlsSkipVerify bool) (net.Conn, error) {
 	return utlsWSSDialer(addr, path, tlsSkipVerify, "")
 }
 
-// WSServerHandler returns an HTTP handler that upgrades WebSocket connections.
-func WSServerHandler(upgrader *websocket.Upgrader, handler func(net.Conn)) http.HandlerFunc {
-	if upgrader == nil {
-		upgrader = &websocket.Upgrader{
-			ReadBufferSize:  WSBufferSize,
-			WriteBufferSize: WSBufferSize,
-			CheckOrigin: func(r *http.Request) bool {
-				return true
-			},
-		}
-	}
-
-	return func(w http.ResponseWriter, r *http.Request) {
-		conn, err := upgrader.Upgrade(w, r, nil)
-		if err != nil {
-			log.Debugf("ws upgrade: %v", err)
-			return
-		}
-		ws := NewWSConn(conn)
-		handler(ws)
-	}
-}
-
-func StartWSServer(addr string, handler func(net.Conn)) (*http.Server, error) {
-	mux := http.NewServeMux()
-	mux.HandleFunc(WSPath, WSServerHandler(nil, handler))
-
-	srv := &http.Server{
-		Addr:         addr,
-		Handler:      mux,
-		ReadTimeout:  0,
-		WriteTimeout: 0,
-	}
-
-	go func() {
-		log.Infof("WSS transport listening on %s%s", addr, WSPath)
-		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Debugf("WSS server error: %v", err)
-		}
-	}()
-
-	return srv, nil
-}
-
 func HasWSSPrefix(addr string) bool {
 	return strings.HasPrefix(addr, "ws://") || strings.HasPrefix(addr, "wss://")
 }
