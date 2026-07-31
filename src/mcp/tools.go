@@ -189,6 +189,118 @@ func RegisterTools(s *server.MCPServer) {
 			mcp.DefaultNumber(0),
 		),
 	), handleRelayStart)
+
+	// --- Payload tools ---
+
+	s.AddTool(mcp.NewTool("generate_payload",
+		mcp.WithDescription("Generate a deployable tunnel payload binary (shell, exec, socks, dll) with baked-in relay config. No config files or env vars at runtime."),
+		mcp.WithString("type",
+			mcp.Required(),
+			mcp.Description("Payload type"),
+			mcp.Enum("shell", "exec", "socks", "dll"),
+		),
+		mcp.WithString("relay",
+			mcp.Required(),
+			mcp.Description("Tunnel relay server address (e.g. relay.example.com:9090)"),
+		),
+		mcp.WithString("pass",
+			mcp.Required(),
+			mcp.Description("Relay password"),
+		),
+		mcp.WithString("subdomain",
+			mcp.Description("Requested subdomain (random if empty)"),
+		),
+		mcp.WithString("password",
+			mcp.Description("Tunnel password for Basic Auth"),
+		),
+		mcp.WithNumber("heartbeat_interval",
+			mcp.Description("Heartbeat interval in seconds"),
+			mcp.DefaultNumber(30),
+		),
+		mcp.WithNumber("heartbeat_jitter",
+			mcp.Description("Jitter fraction (0.0-1.0)"),
+			mcp.DefaultNumber(0.4),
+		),
+		mcp.WithString("dummy_traffic",
+			mcp.Description("Dummy traffic interval (e.g. 30s, 1m)"),
+		),
+		mcp.WithString("transport",
+			mcp.Description("Transport protocol (tcp, wss, quic)"),
+			mcp.DefaultString("tcp"),
+		),
+		mcp.WithString("socks5_port",
+			mcp.Description("Local SOCKS5 port (for socks payload)"),
+			mcp.DefaultString("1080"),
+		),
+		mcp.WithString("os",
+			mcp.Description("Target OS (linux, windows, darwin)"),
+		),
+		mcp.WithString("arch",
+			mcp.Description("Target architecture (amd64, arm64, 386, arm)"),
+		),
+		mcp.WithBoolean("garble",
+			mcp.Description("Obfuscate with garble (-literals -tiny -seed=random)"),
+			mcp.DefaultBool(false),
+		),
+	), handleGeneratePayload)
+}
+
+// handleGeneratePayload implements the generate_payload tool.
+func handleGeneratePayload(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	args := req.GetArguments()
+
+	ptype, _ := args["type"].(string)
+	if ptype == "" {
+		return mcp.NewToolResultError("type is required (shell, exec, socks, dll)"), nil
+	}
+
+	relay, _ := args["relay"].(string)
+	if relay == "" {
+		return mcp.NewToolResultError("relay is required"), nil
+	}
+
+	pass, _ := args["pass"].(string)
+	if pass == "" {
+		return mcp.NewToolResultError("pass is required"), nil
+	}
+
+	cmdArgs := []string{"payload", ptype,
+		"--relay", relay,
+		"--pass", pass,
+	}
+
+	if subdomain, ok := args["subdomain"].(string); ok && subdomain != "" {
+		cmdArgs = append(cmdArgs, "--subdomain", subdomain)
+	}
+	if password, ok := args["password"].(string); ok && password != "" {
+		cmdArgs = append(cmdArgs, "--password", password)
+	}
+	if transport, ok := args["transport"].(string); ok && transport != "" {
+		cmdArgs = append(cmdArgs, "--transport", transport)
+	}
+	if hbInterval, ok := args["heartbeat_interval"].(float64); ok && hbInterval > 0 {
+		cmdArgs = append(cmdArgs, "--heartbeat", fmt.Sprintf("%.0f", hbInterval))
+	}
+	if hbJitter, ok := args["heartbeat_jitter"].(float64); ok && hbJitter > 0 {
+		cmdArgs = append(cmdArgs, "--jitter", fmt.Sprintf("%g", hbJitter))
+	}
+	if dummyTraffic, ok := args["dummy_traffic"].(string); ok && dummyTraffic != "" {
+		cmdArgs = append(cmdArgs, "--dummy-traffic", dummyTraffic)
+	}
+	if socksPort, ok := args["socks5_port"].(string); ok && socksPort != "" {
+		cmdArgs = append(cmdArgs, "--socks5-port", socksPort)
+	}
+	if targetOS, ok := args["os"].(string); ok && targetOS != "" {
+		cmdArgs = append(cmdArgs, "--os", targetOS)
+	}
+	if targetArch, ok := args["arch"].(string); ok && targetArch != "" {
+		cmdArgs = append(cmdArgs, "--arch", targetArch)
+	}
+	if garble, ok := args["garble"].(bool); ok && garble {
+		cmdArgs = append(cmdArgs, "--garble")
+	}
+
+	return runSkinkTool(ctx, req, cmdArgs...)
 }
 
 // --- Handlers ---

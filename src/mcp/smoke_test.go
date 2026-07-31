@@ -47,6 +47,14 @@ func TestMCPToolDefinitions(t *testing.T) {
 			"noise_keygen",
 			makeToolReq("noise_keygen", nil),
 		},
+		{
+			"generate_payload_validation",
+			makeToolReq("generate_payload", map[string]interface{}{
+				"type":  "shell",
+				"relay": "relay:9090",
+				"pass":  "test",
+			}),
+		},
 	}
 
 	for _, tt := range tests {
