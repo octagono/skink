@@ -90,6 +90,14 @@ func RegisterTools(s *server.MCPServer) {
 			mcp.Required(),
 			mcp.Description("Relay server address (e.g. relay.example.com:9090)"),
 		),
+		mcp.WithString("transport",
+			mcp.Description("Transport protocol: tcp, wss (WebSocket), quic"),
+			mcp.DefaultString("tcp"),
+			mcp.Enum("tcp", "wss", "quic"),
+		),
+		mcp.WithString("config",
+			mcp.Description("YAML config file path (overrides individual fields)"),
+		),
 		mcp.WithBoolean("private",
 			mcp.Description("Private mode — no public port, access by token only"),
 			mcp.DefaultBool(false),
@@ -162,6 +170,9 @@ func RegisterTools(s *server.MCPServer) {
 
 	s.AddTool(mcp.NewTool("relay_start",
 		mcp.WithDescription("Start a Skink relay server for file transfers and tunnels"),
+		mcp.WithString("config",
+			mcp.Description("YAML config file for relay settings (CLI flags override)"),
+		),
 		mcp.WithString("ports",
 			mcp.Description("Comma-separated relay ports"),
 			mcp.DefaultString("9009,9010,9011,9012,9013"),
@@ -441,7 +452,20 @@ func handleReceiveFiles(ctx context.Context, req mcp.CallToolRequest) (*mcp.Call
 		cmdArgs = append(cmdArgs, "--socks5", socks5)
 	}
 
-	return runSkinkTool(ctx, req, cmdArgs...)
+	// Pass the code via SKINK_SECRET environment variable
+	env := []string{"SKINK_SECRET=" + code}
+
+	toolCtx, cancel := ToolContext(ctx)
+	defer cancel()
+	result, err := RunSkinkWithEnv(toolCtx, env, cmdArgs...)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	dataStr := string(result.Data)
+	if dataStr == "" || dataStr == "null" {
+		return mcp.NewToolResultText("ok"), nil
+	}
+	return mcp.NewToolResultText(dataStr), nil
 }
 
 func handleTunnelStart(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -489,6 +513,12 @@ func handleTunnelStart(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallT
 	}
 	if dummyTraffic, ok := args["dummy_traffic"].(string); ok && dummyTraffic != "" {
 		cmdArgs = append(cmdArgs, "--dummy-traffic", dummyTraffic)
+	}
+	if transport, ok := args["transport"].(string); ok && transport != "" {
+		cmdArgs = append(cmdArgs, "--transport", transport)
+	}
+	if configPath, ok := args["config"].(string); ok && configPath != "" {
+		cmdArgs = append(cmdArgs, "--config", configPath)
 	}
 	if socks5, ok := args["socks5"].(string); ok && socks5 != "" {
 		cmdArgs = append(cmdArgs, "--socks5", socks5)
@@ -575,6 +605,9 @@ func handleRelayStart(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallTo
 	args := req.GetArguments()
 
 	cmdArgs := []string{"relay"}
+	if configPath, ok := args["config"].(string); ok && configPath != "" {
+		cmdArgs = append(cmdArgs, "--config", configPath)
+	}
 	if ports, ok := args["ports"].(string); ok && ports != "" {
 		cmdArgs = append(cmdArgs, "--ports", ports)
 	}
