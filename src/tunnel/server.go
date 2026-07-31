@@ -2,12 +2,17 @@ package tunnel
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"os/exec"
@@ -20,6 +25,7 @@ import (
 	"github.com/octagono/skink/src/crypt"
 	"github.com/octagono/skink/src/message"
 	"github.com/octagono/skink/src/utils"
+	"github.com/quic-go/quic-go"
 	log "github.com/schollz/logger"
 	"github.com/schollz/pake/v3"
 )
@@ -70,8 +76,13 @@ type Server struct {
 	wssListener  *http.Server
 	pipeListener net.Listener
 	pipeName     string
-	quit         chan struct{}
-	wg           sync.WaitGroup
+
+	// QUIC transport (data port, UDP)
+	dataQuicListener *quic.Listener
+	tlsConfig        *tls.Config
+
+	quit chan struct{}
+	wg   sync.WaitGroup
 
 	// Queue of pending proxy connections: proxyID → chan net.Conn
 	pendingProxy sync.Map
@@ -323,6 +334,41 @@ func (s *Server) Metrics() *Metrics {
 	return s.metrics
 }
 
+// generateQuicTLS creates a self-signed certificate for QUIC transport.
+// QUIC requires TLS; if the operator hasn't configured TLS certificates,
+// we generate a temporary one. The client connects with InsecureSkipVerify=true.
+func (s *Server) generateQuicTLS() (*tls.Config, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, fmt.Errorf("generate ECDSA key: %w", err)
+	}
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
+	if err != nil {
+		return nil, fmt.Errorf("generate serial: %w", err)
+	}
+	template := &x509.Certificate{
+		SerialNumber:          serial,
+		NotBefore:             time.Now(),
+		NotAfter:              time.Now().Add(365 * 24 * time.Hour),
+		KeyUsage:              x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		BasicConstraintsValid: true,
+		DNSNames:              []string{s.relayDomain},
+	}
+	certDER, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		return nil, fmt.Errorf("create certificate: %w", err)
+	}
+	return &tls.Config{
+		Certificates: []tls.Certificate{{
+			Certificate: [][]byte{certDER},
+			PrivateKey:  key,
+		}},
+		NextProtos: []string{"skink"},
+		MinVersion: tls.VersionTLS12,
+	}, nil
+}
+
 // Start begins listening for tunnel client connections.
 func (s *Server) Start() error {
 	// Start named pipe listener if configured (Windows SMB lateral movement)
@@ -375,6 +421,30 @@ func (s *Server) Start() error {
 
 	s.wg.Add(1)
 	go s.dataAcceptLoop()
+
+	// Start QUIC data listener (UDP) alongside TCP data listener.
+	// Client connects via `--transport quic` to the same data port;
+	// QUIC uses UDP while the yamux path uses TCP, so both can share
+	// the port number without conflict.
+	tlsCfg, err := s.generateQuicTLS()
+	if err != nil {
+		// If TLS generation fails, log and continue without QUIC.
+		// The tunnel still works for TCP/yamux clients.
+		log.Errorf("QUIC TLS setup: %v", err)
+	} else {
+		s.tlsConfig = tlsCfg
+		s.dataQuicListener, err = quic.ListenAddr(dataAddr, tlsCfg, &quic.Config{
+			MaxIncomingStreams: 1000,
+			KeepAlivePeriod:    30 * time.Second,
+		})
+		if err != nil {
+			log.Errorf("QUIC listener on %s: %v — QUIC transport unavailable", dataAddr, err)
+		} else {
+			log.Infof("tunnel server listening on %s (data, QUIC/UDP)", dataAddr)
+			s.wg.Add(1)
+			go s.quicDataAcceptLoop()
+		}
+	}
 
 	// WSS is served through the HTTP/HTTPS proxy when configured (cli.go
 	// registers the WSS handler on the proxy). A separate WSS server cannot
@@ -446,6 +516,9 @@ func (s *Server) Stop() {
 	}
 	if s.dataListener != nil {
 		s.dataListener.Close()
+	}
+	if s.dataQuicListener != nil {
+		s.dataQuicListener.Close()
 	}
 	if s.wssListener != nil {
 		s.wssListener.Close()
@@ -582,6 +655,40 @@ func (s *Server) dataAcceptLoop() {
 		}
 
 		go s.handleDataSession(conn)
+	}
+}
+
+// quicDataAcceptLoop accepts QUIC connections on the data port.
+// Each QUIC connection wraps in a QuicSessionWrapper; each native
+// QUIC stream carries one proxy data channel (no yamux needed).
+func (s *Server) quicDataAcceptLoop() {
+	defer s.wg.Done()
+	for {
+		qconn, err := s.dataQuicListener.Accept(context.Background())
+		if err != nil {
+			select {
+			case <-s.quit:
+				return
+			default:
+				log.Debugf("QUIC accept error: %v", err)
+				continue
+			}
+		}
+		go s.handleQuicDataSession(qconn)
+	}
+}
+
+// handleQuicDataSession wraps a QUIC connection in a QuicSessionWrapper
+// and feeds its streams into handleDataStream (existing stream handler).
+func (s *Server) handleQuicDataSession(qconn *quic.Conn) {
+	wrapper := NewQuicSessionWrapper(qconn)
+	defer wrapper.Close()
+	for {
+		stream, err := wrapper.AcceptStream()
+		if err != nil {
+			return
+		}
+		go s.handleDataStream(stream)
 	}
 }
 
