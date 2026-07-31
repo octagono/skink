@@ -1044,7 +1044,13 @@ func (s *Server) handleTunnelRegister(c *comm.Comm, key []byte, payload []byte, 
 		}
 
 	case TunnelTypeSOCKS5:
-		entry.RemoteAddr = fmt.Sprintf("%s (SOCKS5)", s.relayDomain)
+		if reg.Private {
+			entry.RemoteAddr = fmt.Sprintf("%s (private SOCKS5)", s.relayDomain)
+		} else {
+			publicPort := s.allocateTCPPort()
+			entry.PublicPort = publicPort
+			entry.RemoteAddr = fmt.Sprintf("%s:%d", s.relayDomain, publicPort)
+		}
 	}
 
 	// Register

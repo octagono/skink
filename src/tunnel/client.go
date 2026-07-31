@@ -296,7 +296,7 @@ func (c *Client) handleSOCKS5Conn(conn net.Conn) {
 	}
 
 	// Parse target address
-	targetAddr, err := parseSOCKS5Addr(conn, header[3])
+	targetAddr, err := ParseSOCKS5Addr(conn, header[3])
 	if err != nil {
 		conn.Write([]byte{0x05, 0x04, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}) // host unreachable
 		return
@@ -393,9 +393,9 @@ func (c *Client) handleSOCKS5Direct(conn net.Conn, targetAddr string) {
 	wg.Wait()
 }
 
-// parseSOCKS5Addr reads a SOCKS5 address from the connection.
+// ParseSOCKS5Addr reads a SOCKS5 address from the connection.
 // addrType: 0x01 = IPv4, 0x03 = domain, 0x04 = IPv6
-func parseSOCKS5Addr(conn io.Reader, addrType byte) (string, error) {
+func ParseSOCKS5Addr(conn io.Reader, addrType byte) (string, error) {
 	switch addrType {
 	case 0x01: // IPv4
 		var ip [4]byte
@@ -1118,6 +1118,53 @@ func (c *Client) handleProxyRequest(req ReqProxyMessage) error {
 
 	if c.config.TunnelType == TunnelTypeUDP {
 		return c.handleUDPProxy(proxyConn)
+	}
+
+	// SOCKS5 tunnels: the relay's SOCKS5 front-port sends the CONNECT target
+	// as req.ClientAddr. Dial it directly from this machine (the payload).
+	if c.config.TunnelType == TunnelTypeSOCKS5 {
+		targetAddr := req.ClientAddr
+		if targetAddr == "" {
+			return fmt.Errorf("SOCKS5 proxy: no target address")
+		}
+
+		// Resolve DNS locally if configured
+		if c.config.DNSMode == "local" || c.config.DNSMode == "both" {
+			if host, port, err := net.SplitHostPort(targetAddr); err == nil {
+				if ip := net.ParseIP(host); ip == nil {
+					ips, err := net.LookupIP(host)
+					if err == nil && len(ips) > 0 {
+						targetAddr = net.JoinHostPort(ips[0].String(), port)
+					}
+				}
+			}
+		}
+
+		targetConn, err := comm.Dial(targetAddr, 10*time.Second)
+		if err != nil {
+			return fmt.Errorf("SOCKS5 dial %s: %w", targetAddr, err)
+		}
+		defer targetConn.Close()
+
+		log.Debugf("SOCKS5 proxy: %s ↔ relay (%s)", targetAddr, req.ProxyID)
+
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			io.Copy(targetConn, proxyConn)
+			targetConn.Close()
+			proxyConn.Close()
+		}()
+		go func() {
+			defer wg.Done()
+			io.Copy(proxyConn, targetConn)
+			targetConn.Close()
+			proxyConn.Close()
+		}()
+		wg.Wait()
+		log.Debugf("SOCKS5 proxy %s closed", req.ProxyID)
+		return nil
 	}
 
 	// Use connection pool for HTTP tunnels, dial fresh for others

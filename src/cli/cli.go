@@ -16,6 +16,7 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/chzyer/readline"
@@ -35,6 +36,11 @@ import (
 )
 
 var Version string
+
+// socks5Proxies tracks running SOCKS5 front-port proxies per tunnel ID so
+// they can be stopped on tunnel unregister and server shutdown.
+var socks5Proxies = make(map[string]*proxy.SOCKS5Proxy)
+var socks5Mu sync.Mutex
 
 // dataPortAddr derives the tunnel data-port address (control port + 1) from a
 // control-port server address. The relay serves yamux data sessions on
@@ -1096,6 +1102,18 @@ func relay(c *cli.Context) (err error) {
 						log.Errorf("start udp proxy for %s: %v", entry.Subdomain, err)
 					}
 				}
+				// SOCKS5 front-port: relay-side SOCKS5 listener forwards CONNECT
+				// targets through the tunnel to the payload client.
+				if entry.Type == tunnel.TunnelTypeSOCKS5 && !entry.Private {
+					sp := proxy.NewSOCKS5Proxy(srv, entry.PublicPort, entry)
+					if err := sp.Start(); err != nil {
+						log.Errorf("start SOCKS5 proxy for %s: %v", entry.Subdomain, err)
+					} else {
+						socks5Mu.Lock()
+						socks5Proxies[entry.ID] = sp
+						socks5Mu.Unlock()
+					}
+				}
 				// P2P tunnels don't need a proxy — peers connect directly
 			},
 			UnregisterFn: func(entry *tunnel.TunnelEntry) {
@@ -1105,6 +1123,12 @@ func relay(c *cli.Context) (err error) {
 				if entry.Type == tunnel.TunnelTypeUDP {
 					udpProxyManager.StopForTunnel(entry)
 				}
+				socks5Mu.Lock()
+				if sp, ok := socks5Proxies[entry.ID]; ok {
+					sp.Stop()
+					delete(socks5Proxies, entry.ID)
+				}
+				socks5Mu.Unlock()
 			},
 		})
 
@@ -1114,6 +1138,14 @@ func relay(c *cli.Context) (err error) {
 		defer srv.Stop()
 		defer tcpProxyManager.StopAll()
 		defer udpProxyManager.StopAll()
+		defer func() {
+			socks5Mu.Lock()
+			for id, sp := range socks5Proxies {
+				sp.Stop()
+				delete(socks5Proxies, id)
+			}
+			socks5Mu.Unlock()
+		}()
 
 		// Start HTTP proxy in background (ListenAndServe blocks)
 		if tunnelHTTPPort > 0 {
