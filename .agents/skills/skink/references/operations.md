@@ -10,7 +10,8 @@ Companion to `SKILL.md`. The deep, multi-step patterns an agent needs for pentes
 4. [Reverse shell — three patterns](#4-reverse-shell--three-patterns)
 5. [Multi-hop relay chaining](#5-multi-hop-relay-chaining)
 6. [Hardening checklist](#6-hardening-checklist)
-7. [Opsec notes](#7-opsec-notes)
+7. [Security & resilience features](#7-security--resilience-features)
+8. [Opsec notes](#8-opsec-notes)
 
 ---
 
@@ -174,7 +175,7 @@ The operator connects to the port allocated on `relay1`; traffic is spliced thro
 - [ ] Set `SKINK_PASS` to a long random secret; never deploy with the default `pass123`.
 - [ ] Run the relay under a dedicated unprivileged user (`User=nobody` in systemd).
 - [ ] Restrict `9092` (metrics) to a monitoring IP; never expose publicly.
-- [ ] Consider `--static-key` (Noise) for tunnel registration so unknown clients cannot register even with the passphrase.
+- [ ] Consider a Noise static keypair (`skink noise-keygen`) for tunnel registration so unknown clients cannot register even with the passphrase. Note: Noise key CLI consumption is not yet wired — only key generation exists.
 - [ ] Use `--private` tunnels for sensitive services (token-only access, no public port allocated).
 - [ ] Put the relay behind fail2ban on `9090` if you see registration spam.
 - [ ] For maximum stealth, run the relay as a `.onion` hidden service (section 3) — no public TCP port at all.
@@ -184,37 +185,31 @@ The operator connects to the port allocated on `relay1`; traffic is spliced thro
 
 ```bash
 # PFS rekeying every 30min
-skink tunnel --server relay:9090 --pass auto --type tcp --local :22 --rekey-interval 1800
+skink tunnel --server relay:9090 --pass YOUR_PASSWORD --type tcp --local :22 --rekey-interval 1800
 
 # Per-tunnel ACLs
-skink tunnel --server relay:9090 --pass auto --type socks5 \
+skink tunnel --server relay:9090 --pass YOUR_PASSWORD --type socks5 \
   --acl-allow "10.0.0.0/8,*.internal.corp" --acl-deny "0.0.0.0/0"
 
-# Message integrity
-skink tunnel --server relay:9090 --pass auto --type tcp --local :22 --integrity
-
 # Traffic obfuscation
-skink tunnel --server relay:9090 --pass auto --type socks5 --padding-min 64 --padding-max 1024
+skink tunnel --server relay:9090 --pass YOUR_PASSWORD --type socks5 --padding-min 64 --padding-max 1024
 
 # Session persistence (tunnels survive relay restart)
-skink relay --pass auto --persist /var/lib/skink/state.json
+skink --pass YOUR_PASSWORD relay --persist /var/lib/skink/state.json
 
 # Session resume (client reconnects with same tunnel ID)
-skink tunnel --server relay:9090 --pass auto --type tcp --local :22 \
+skink tunnel --server relay:9090 --pass YOUR_PASSWORD --type tcp --local :22 \
   --resume /tmp/skink-resume.json
 
-# Tamper-evident audit log
-skink relay --pass auto --audit-log /var/log/skink-audit.json
-
 # Encrypted state at rest
-skink relay --pass auto --persist state.json --state-key "master-key"
+skink --pass YOUR_PASSWORD relay --persist state.json --state-key "master-key"
 
 # Adaptive yamux window (RTT-based tuning)
-skink tunnel --server relay:9090 --pass auto --type tcp --local :22 --adaptive-window
+skink tunnel --server relay:9090 --pass YOUR_PASSWORD --type tcp --local :22 --adaptive-window
 
 # SOCKS5 DNS modes
-skink tunnel --server relay:9090 --pass auto --type socks5 --dns remote   # default
-skink tunnel --server relay:9090 --pass auto --type socks5 --dns local    # client resolves
+skink tunnel --server relay:9090 --pass YOUR_PASSWORD --type socks5 --dns remote   # default
+skink tunnel --server relay:9090 --pass YOUR_PASSWORD --type socks5 --dns local    # client resolves
 ```
 
 ## 8. Opsec notes

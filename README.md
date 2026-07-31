@@ -18,7 +18,7 @@ Inspired by croc — extended with SOCKS5 proxying, multi-hop relay chaining, WS
 
 Most tunnel tools make you choose: simple or secure, fast or configurable, CLI-friendly or feature-rich. Skink doesn't.
 
-It gives you **ngrok-style reverse tunnels** with PFS rekeying, per-tunnel ACLs, tamper-evident audit logging, and HA clustering — all in a **single static Go binary** with zero runtime dependencies. File transfer, SOCKS5 proxy, remote exec, and MCP AI-agent integration ship in the same binary.
+It gives you **ngrok-style reverse tunnels** with PFS rekeying, per-tunnel ACLs, traffic obfuscation, and HA clustering — all in a **single static Go binary** with zero runtime dependencies. File transfer, SOCKS5 proxy, remote exec, and MCP AI-agent integration ship in the same binary.
 
 Whether you're exposing a dev server through NAT, routing a red team C2 through three chained relays, or scripting file transfers in CI: one binary, one syntax, one encrypted channel.
 
@@ -58,7 +58,10 @@ skink tunnel --server relay:9090 --type socks5 \
 | Encryption at rest | AES-256-GCM encrypted state files (`--state-key`) |
 | Per-tunnel ACLs | IP/CIDR/domain allow/deny (`--acl-allow`, `--acl-deny`) |
 | Session resilience | Persistence + resume + HA clustering + live migration |
-| Traffic obfuscation | Random padding + heartbeat jitter |
+| Traffic obfuscation | Random padding + heartbeat jitter + dummy traffic padding |
+| In-memory execution | `--memexec` — memfd_create + execveat (disk-less on Linux) |
+| Container tuning | `--memlimit` — Go soft memory limit for OOM prevention |
+| Socket optimization | TCP_FASTOPEN, QUICKACK, NOTSENT_LOWAT, BBR (Linux) |
 
 > 📖 **Deep-dive article:** [*Skink: From Secure File Transfer to Full-Spectrum OPSEC Tunnel Platform*](https://octagono.org/blog/skink/) — a comprehensive technical walkthrough covering the architecture, design decisions, and operational use cases across all transports and tunnel types.
 
@@ -247,16 +250,30 @@ Padding is applied to every tunnel control message. The relay strips padding
 before processing. Timing jitter on heartbeats (±40% with --heartbeat-jitter 0.4)
 makes beaconing detection difficult.
 
-#### Message integrity verification
+#### Dummy traffic padding
 
-Optional HMAC-SHA256 per tunnel message detects tampering:
+Inject periodic dummy heartbeat messages during idle periods to mask tunnel
+activity from traffic analysis:
 
 ```bash
-skink tunnel --server relay:9090 --type tcp --local :22 --integrity
+skink tunnel --server relay:9090 --type socks5 --dummy-traffic 30s
 ```
 
-Adds an HMAC tag to every control message. The relay verifies each message
-before processing. Integrity key is derived from the PAKE session key.
+Sends heartbeat messages with random 32–96 byte padding at the specified
+interval. Combined with heartbeat jitter, this breaks the silence pattern
+that ML-based traffic classifiers detect.
+
+#### In-memory execution
+
+Receive a binary payload and execute it directly from memory — no disk
+artifact on Linux (uses `memfd_create` + `execveat`):
+
+```bash
+skink receive --code XXX --memexec --yes
+```
+
+On Linux the process appears as `/memfd:ld-linux.so.2` in `/proc`. On other
+platforms, falls back to temp file + exec + unlink.
 
 #### PFS rekeying
 
@@ -305,17 +322,6 @@ skink tunnel --server relay:9090 --type http --local :3000 --compress gzip
 
 Options: `deflate` (default), `gzip`, `none`. Applied to all tunnel control
 messages and data streams.
-
-#### Tamper-evident audit logging
-
-Append-only signed audit log on the relay for tunnel events:
-
-```bash
-skink relay --tunnel-port 9090 --audit-log /var/log/skink-audit.json
-```
-
-Every tunnel registration, disconnection, and proxy event is written as a
-JSON line with HMAC-SHA256 chain hash. Tampering breaks the hash chain.
 
 #### Domain regex routing
 
@@ -603,6 +609,9 @@ skink tunnel --server relay:9090 --output json
 # Standard build:
 make
 
+# PGO-optimized build (2-14% faster, requires ./default.pgo profile):
+make build-pgo
+
 # Tunnel-only (~2MB with UPX):
 make build-tunnel
 
@@ -615,6 +624,11 @@ make build-mcp
 # Cross-platform release matrix (linux/darwin/windows, multi-arch):
 make release
 # Artifacts in ./build/ with SHA256 checksums
+
+# garble obfuscated builds (symbol obfuscation for red-team/research use):
+make garble          # full build with -literals -tiny -seed=random
+make garble-tunnel   # tunnel-only
+make garble-release  # cross-compile all platforms
 
 # Software bill of materials:
 make sbom
@@ -631,14 +645,17 @@ skink relay --yamux-window 1048576
 skink tunnel --server relay:9090 --yamux-window 2097152
 
 # Set Go memory limit to avoid OOM on constrained systems:
-GOMEMLIMIT=50MiB skink tunnel --server relay:9090
+skink relay --memlimit 256          # 256 MB soft limit
+# or: SKINK_MEMLIMIT=256 skink relay
 ```
 
 **Yamux window:** Default 16MB. Lower = less memory per connection. Higher = more throughput on high-latency links. As a rule of thumb, set to `bandwidth × RTT` (the bandwidth-delay product). For a 100ms RTT link at 100Mbps, a 1.25MB window is sufficient. For cross-continental links at 1Gbps, consider 64MB.
 
-**Buffer pooling:** All tunnel proxy streams use a `sync.Pool` of 32KB buffers instead of allocating per-stream. This eliminates allocation churn on the GC for sustained transfers through the tunnel.
+**Buffer pooling:** All tunnel proxy streams use a `sync.Pool` of 32KB buffers instead of allocating per-stream. The comm layer (`MAGIC_BYTES` framing) pools write buffers for messages >1KB (stack-allocated for smaller). The tunnel store caches AES-GCM AEAD objects per key instead of recreating per message. This eliminates allocation churn on the GC for sustained transfers.
 
-**GOMEMLIMIT** (Go 1.19+): Sets a hard memory cap. The Go runtime triggers GC aggressively only when approaching the limit. Below the limit, GC runs less often, reducing CPU overhead. Set to 80% of available RAM for optimal performance.
+**`--memlimit`** (Go 1.19+): Sets a soft memory limit via `debug.SetMemoryLimit`. The Go runtime triggers GC aggressively only when approaching the limit. Below the limit, GC runs less often, reducing CPU overhead. Set to 80% of available RAM for containers.
+
+**TCP socket tuning (Linux):** All tunnel and relay TCP connections apply a production socket option suite: TCP_NODELAY (disable Nagle), TCP_QUICKACK (immediate ACKs, re-armed after each read), TCP_NOTSENT_LOWAT (128KB bufferbloat prevention), BBR congestion control. Listeners use TCP_FASTOPEN (saves 1 RTT per connection). Proven by Minio, Xray-core, 9seconds/mtg.
 
 **TCP_NODELAY:** Disabled Nagle's algorithm on all tunnel TCP connections — ensures SSH keystrokes and interactive traffic are sent immediately, not buffered.
 

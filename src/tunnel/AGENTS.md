@@ -54,7 +54,9 @@ This package owns all tunnel protocol logic:
 - **HA peer sync** — `--sync-port PORT` and `--sync-peers host:port` enable relay-to-relay state sync. On register/unregister, `pushSync()` sends length-prefixed JSON to each peer via TCP. Peers call `handleSyncConn()` which updates registry + store.
 - **Resource controls** — `TunnelRegistration` includes `MaxConns`, `BandwidthLimit`, `IdleTimeout`. Relay stores on `TunnelEntry`. `AcquireConn`/`ReleaseConn` enforce `MaxConns` in `RequestProxy`.
 - **Dynamic routing** — `RouteRule` supports domain patterns (`*.example.com`) in addition to CIDRs. Domains are matched before DNS resolution.
-- **Traffic padding** — `SetPadding(min, max)` adds random bytes to every `SendTunnelMessage`. Padding is stripped in `ReceiveTunnelMessage` before decompression.
+- **Traffic padding** — `SetPadding(min, max)` adds random bytes to every `SendTunnelMessage`. Padding is stripped in `ReceiveTunnelMessage` before decompression. `--dummy-traffic DURATION` (config `DummyTrafficInterval`) sends periodic heartbeat messages with random 32–96 byte padding between heartbeats to obfuscate traffic patterns (`HeartbeatMessage.Padding` field).
+- **Socket tuning** — All tunnel TCP connections (control, data, SOCKS5, access) apply `utils.ApplyConnOptions` (TCP_NODELAY, keepalive, QUICKACK, NOTSENT_LOWAT, BBR on Linux). Listeners (server control/data/sync, client SOCKS5/access, embedded relay) use `net.ListenConfig{Control: utils.ListenControl}` for TCP_FASTOPEN. The server control loop reader goroutine re-arms `utils.RearmQuickAck` after each `ReceiveTunnelMessage` (QUICKACK resets to delayed ACK after each segment on Linux).
+- **AEAD caching** — `TunnelStore` caches AES-GCM AEAD objects per key (`getAEAD`) instead of recreating the cipher on every encrypt/decrypt call. Cache key is hex of `encKey`. No mutex needed (sequential relay goroutine).
 - **Fuzz testing** — Run `make fuzz` for 30s per target. Fuzz targets in `fuzz_test.go`, `config_fuzz_test.go`, `comm/fuzz_test.go`, `mnemonicode/fuzz_test.go`.
 
 ## Work Guidance

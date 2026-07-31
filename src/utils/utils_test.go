@@ -17,6 +17,10 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+// NOTE: Cannot import models.TCP_BUFFER_SIZE here because models imports utils,
+// which would create an import cycle in this internal test (package utils).
+// The value is identical to models.TCP_BUFFER_SIZE (1024 * 64); kept locally
+// to break the cycle.
 const TCP_BUFFER_SIZE = 1024 * 64
 
 var bigFileSize = 75000000
