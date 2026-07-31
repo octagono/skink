@@ -210,14 +210,21 @@ func buildWithGo(root string, args []string, env []string, ptype, outPath string
 }
 
 func buildWithGarble(root string, args []string, env []string, ptype, outPath string) error {
-	// garble uses the same build flags as go build, with -literals -tiny -seed=random
-	garbleArgs := []string{"build", "-literals", "-tiny", "-seed=random"}
-	// Skip the "build" from args (already included in garbleArgs)
-	for _, a := range args[1:] {
-		garbleArgs = append(garbleArgs, a)
+	// garble requires flags to precede the subcommand:
+	//   garble -literals -tiny -seed=random build <go build args...>
+	garbleArgs := []string{"-literals", "-tiny", "-seed=random"}
+	// args is ["build", "-ldflags", ..., "-o", outPath, "./cmd/payload-X/"] —
+	// keep everything from the "build" subcommand onward.
+	buildIdx := 0
+	for i, a := range args {
+		if a == "build" {
+			buildIdx = i
+			break
+		}
 	}
+	garbleArgs = append(garbleArgs, args[buildIdx:]...)
 	cmd := exec.Command("garble", garbleArgs...)
-	cmd.Env = env
+	cmd.Env = append(env, "GARBLE_EXPERIMENTAL_CONTROLFLOW=1")
 	cmd.Dir = root
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
