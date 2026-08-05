@@ -81,14 +81,22 @@ type HTTPProxyConfig struct {
 // HTTPProxy handles incoming HTTP connections from the public internet
 // and forwards them through the appropriate tunnel using httputil.ReverseProxy.
 type HTTPProxy struct {
-	cfg        HTTPProxyConfig
-	httpSrv    *http.Server
-	transports sync.Map
-	wssHandler func(net.Conn)
+	cfg            HTTPProxyConfig
+	httpSrv        *http.Server
+	transports     sync.Map
+	wssHandler     func(net.Conn)
+	wssDataHandler func(net.Conn)
 }
 
 func (p *HTTPProxy) SetWSSHandler(handler func(net.Conn)) {
 	p.wssHandler = handler
+}
+
+// SetWSSDataHandler sets the handler for WSS data sessions (the /data
+// endpoint), used when WSS tunnels carry their yamux data session over a
+// WebSocket on the HTTP proxy port instead of a raw TCP data port.
+func (p *HTTPProxy) SetWSSDataHandler(handler func(net.Conn)) {
+	p.wssDataHandler = handler
 }
 
 func NewHTTPProxy(cfg HTTPProxyConfig) *HTTPProxy {
@@ -144,6 +152,23 @@ func (p *HTTPProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		p.wssHandler(tunnel.NewWSConn(conn))
+		return
+	}
+
+	// WSS data session endpoint: the yamux data channel rides a WebSocket
+	// on the HTTP proxy port so firewall/proxy layers that filter non-HTTP
+	// TCP (killing the data session after the first exchange) pass it.
+	if r.URL.Path == "/data" && r.Header.Get("Upgrade") == "websocket" && p.wssDataHandler != nil {
+		upgrader := &websocket.Upgrader{
+			ReadBufferSize:  32768,
+			WriteBufferSize: 32768,
+			CheckOrigin:     func(r *http.Request) bool { return true },
+		}
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		p.wssDataHandler(tunnel.NewWSConn(conn))
 		return
 	}
 

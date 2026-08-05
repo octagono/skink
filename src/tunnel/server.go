@@ -411,6 +411,39 @@ func (s *Server) Start() error {
 
 	log.Infof("tunnel server listening on %s (data)", dataAddr)
 
+	// WSS client compatibility: the client derives its data port from the
+	// address it connects to (httpPort+1 when using the WSS/HTTP proxy path,
+	// since it only knows the relay's HTTP proxy port, not the tunnel port).
+	// Bind the data listener on httpPort+1 as well so WSS tunnels can carry
+	// yamux data sessions over the proxy-adjacent port.
+	if s.httpPort > 0 && s.httpPort+1 != s.dataPort {
+		wssDataAddr := fmt.Sprintf("%s:%d", s.host, s.httpPort+1)
+		if s.host == "" || s.host == "0.0.0.0" {
+			wssDataAddr = fmt.Sprintf(":%d", s.httpPort+1)
+		}
+		if wl, err := lc.Listen(context.Background(), "tcp", wssDataAddr); err == nil {
+			s.wg.Add(1)
+			go func() {
+				defer s.wg.Done()
+				for {
+					conn, aerr := wl.Accept()
+					if aerr != nil {
+						select {
+						case <-s.quit:
+							return
+						default:
+							continue
+						}
+					}
+					go s.handleDataSession(conn)
+				}
+			}()
+			log.Infof("tunnel server listening on %s (WSS data)", wssDataAddr)
+		} else {
+			log.Debugf("WSS data listener on %s skipped: %v", wssDataAddr, err)
+		}
+	}
+
 	// Start cleanup goroutine
 	s.wg.Add(1)
 	go s.cleanupLoop()
@@ -603,6 +636,16 @@ func (s *Server) cleanupLoop() {
 func (s *Server) HandleWSSConnection(rawConn net.Conn) {
 	s.wg.Add(1)
 	go s.HandleConnection(rawConn)
+}
+
+// HandleWSSDataConnection accepts a WSS data session (yamux over WebSocket
+// on the HTTP proxy /data endpoint) and feeds it into the standard data
+// session handler. Used when WSS tunnels carry their data channel over the
+// proxy port instead of a raw TCP data port (e.g. behind firewall layers
+// that filter non-HTTP TCP).
+func (s *Server) HandleWSSDataConnection(rawConn net.Conn) {
+	s.wg.Add(1)
+	go s.handleDataSession(rawConn)
 }
 
 // handleConnection handles an incoming tunnel control connection.

@@ -1213,6 +1213,9 @@ func relay(c *cli.Context) (err error) {
 				httpProxy.SetWSSHandler(func(conn net.Conn) {
 					srv.HandleWSSConnection(conn)
 				})
+				httpProxy.SetWSSDataHandler(func(conn net.Conn) {
+					srv.HandleWSSDataConnection(conn)
+				})
 			}
 			go func() {
 				if err := httpProxy.Start(); err != nil {

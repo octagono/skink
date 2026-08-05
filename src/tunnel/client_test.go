@@ -127,9 +127,9 @@ func TestNewClient(t *testing.T) {
 		t.Fatal("NewClient returned nil")
 	}
 
-	// HTTP tunnel type should initialize connection pool
-	if client.localPool == nil {
-		t.Error("expected localPool to be initialized for HTTP tunnel type")
+	// HTTP tunnel type dials fresh per request: no pooled backend connections
+	if client.localPool != nil {
+		t.Error("expected localPool to be nil for HTTP tunnel type")
 	}
 }
 

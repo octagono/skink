@@ -150,7 +150,12 @@ func NewClient(config Config) *Client {
 	}
 
 	if config.TunnelType == TunnelTypeHTTP {
-		c.localPool = newLocalConnPool(config.LocalAddr)
+		// NOTE: do NOT pool local backend connections for HTTP tunnels.
+		// Backends like Go's net/http close idle keep-alive connections
+		// (especially after redirect responses), and reusing a pooled conn
+		// yields an EOF on the next request — which the relay surfaces as
+		// 502. Dialing fresh per request is slightly slower but correct.
+		c.localPool = nil
 	}
 
 	return c
@@ -497,11 +502,25 @@ func (c *Client) ensureDataSession() error {
 	}
 	var port int
 	fmt.Sscanf(portStr, "%d", &port)
-	dataAddr := net.JoinHostPort(host, fmt.Sprint(port+1))
 
-	tcpConn, err := comm.Dial(dataAddr, 10*time.Second)
-	if err != nil {
-		return fmt.Errorf("dial data port: %w", err)
+	var rawConn net.Conn
+	if c.config.Transport == "wss" {
+		// WSS transport: carry the yamux data session over a WebSocket to the
+		// relay's HTTP proxy (/data endpoint) instead of a raw TCP dial to
+		// port+1. Proxy/firewall layers that filter non-HTTP TCP (killing the
+		// data session after the first exchange) pass WebSocket frames on the
+		// HTTP port. The relay serves /data on the same HTTP proxy port.
+		wsAddr := net.JoinHostPort(host, portStr)
+		rawConn, err = WSClientDialer(wsAddr, "/data", c.config.TLS.InsecureSkipVerify)
+		if err != nil {
+			return fmt.Errorf("dial WSS data port: %w", err)
+		}
+	} else {
+		dataAddr := net.JoinHostPort(host, fmt.Sprint(port+1))
+		rawConn, err = comm.Dial(dataAddr, 10*time.Second)
+		if err != nil {
+			return fmt.Errorf("dial data port: %w", err)
+		}
 	}
 
 	cfg := yamux.DefaultConfig()
@@ -511,9 +530,9 @@ func (c *Client) ensureDataSession() error {
 	}
 	cfg.LogOutput = io.Discard
 
-	session, err := YamuxClient(tcpConn, cfg)
+	session, err := YamuxClient(rawConn, cfg)
 	if err != nil {
-		tcpConn.Close()
+		rawConn.Close()
 		return fmt.Errorf("yamux client: %w", err)
 	}
 
@@ -1359,6 +1378,33 @@ func (c *Client) getOrCreateDataSession() (StreamSession, error) {
 		c.dataSession = NewQuicSessionWrapper(qconn)
 		log.Debugf("established QUIC data session to %s", dataAddr)
 		return c.dataSession, nil
+	}
+
+	// WSS transport: carry the yamux data session over a WebSocket to the
+	// relay's HTTP proxy /data endpoint instead of a raw TCP dial to port+1.
+	// Firewall/proxy layers that filter non-HTTP TCP (killing the data
+	// session after the first exchange) pass WebSocket frames on the HTTP
+	// port, keeping the tunnel data channel alive.
+	if c.config.Transport == "wss" {
+		wsAddr := net.JoinHostPort(host, portStr)
+		wsConn, err := WSClientDialer(wsAddr, "/data", c.config.TLS.InsecureSkipVerify)
+		if err != nil {
+			return nil, fmt.Errorf("dial WSS data port %s: %w", wsAddr, err)
+		}
+		cfg := yamux.DefaultConfig()
+		cfg.MaxStreamWindowSize = 16 * 1024 * 1024
+		if c.config.YamuxWindowSize > 0 {
+			cfg.MaxStreamWindowSize = uint32(c.config.YamuxWindowSize)
+		}
+		cfg.LogOutput = io.Discard
+		session, err := YamuxClient(wsConn, cfg)
+		if err != nil {
+			wsConn.Close()
+			return nil, fmt.Errorf("yamux client init over WSS: %w", err)
+		}
+		c.dataSession = session
+		log.Debugf("established WSS data session to %s", wsAddr)
+		return session, nil
 	}
 
 	// Default: TCP + yamux
